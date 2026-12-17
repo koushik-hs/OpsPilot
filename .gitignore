@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+venv/
+.env
+.env.*
+.envrc
+*.env
+*.env.*
+/demo_app/nginx/runtime/

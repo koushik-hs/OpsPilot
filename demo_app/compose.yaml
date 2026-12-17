@@ -1,0 +1,53 @@
+name: opspilot-demo
+
+services:
+  proxy:
+    image: nginx:1.28-alpine
+    entrypoint: ["/bin/sh", "/etc/nginx/entrypoint.sh"]
+    environment:
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${OPSPILOT_PORT:-8080}:80"
+    volumes:
+      - ./nginx/entrypoint.sh:/etc/nginx/entrypoint.sh:ro
+      - ./nginx/nginx.good.conf:/etc/nginx/nginx.good.conf:ro
+      - ./nginx/runtime:/etc/nginx/runtime
+    depends_on:
+      - api
+
+  api:
+    build: .
+    environment:
+      PGHOST: db
+      PGDATABASE: catalog
+      PGUSER: catalog_api
+      PGPASSWORD: catalog_api_local
+      PGAPPNAME: catalog-client
+      METRICS_DB_USER: catalog_reader
+      METRICS_DB_PASSWORD: catalog_reader_local
+      REDIS_URL: redis://cache:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_PASSWORD: postgres_local
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-catalog.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "catalog"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  cache:
+    image: redis:7.4-alpine
+
+volumes:
+  db-data:
