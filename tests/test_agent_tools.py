@@ -2,11 +2,11 @@ import json
 import subprocess
 import sys
 import time
-import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from agent import tools
+from tests import NoGeminiTestCase, OfflineTestCase, docker_integration
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ def run(*args, timeout=60):
     return subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
 
 
-class ToolValidationTests(unittest.TestCase):
+class ToolValidationTests(OfflineTestCase):
     def test_invalid_names_and_arguments_return_errors_without_io(self):
         rejected = (
             ("other_tool", {}), ([], {}), ("get_metrics", []),
@@ -81,7 +81,8 @@ class ToolValidationTests(unittest.TestCase):
             config.open.assert_not_called()
 
 
-class DemoToolsIntegrationTests(unittest.TestCase):
+@docker_integration
+class DemoToolsIntegrationTests(NoGeminiTestCase):
     @classmethod
     def setUpClass(cls):
         started = run(
@@ -134,10 +135,10 @@ class DemoToolsIntegrationTests(unittest.TestCase):
 
     def fault_observations(self, name, log_service):
         self.wait_for_health()
-        broken = run(sys.executable, "faults/run.py", "break", name)
-        self.assertEqual(broken.returncode, 0, broken.stderr or broken.stdout)
         self.addCleanup(self.wait_for_health)
         self.addCleanup(self.reset_fault, name)
+        broken = run(sys.executable, "faults/run.py", "break", name)
+        self.assertEqual(broken.returncode, 0, broken.stderr or broken.stdout)
 
         checked = run(sys.executable, "faults/check.py")
         self.assertEqual(checked.returncode, 1, checked.stdout or checked.stderr)

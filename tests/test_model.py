@@ -1,6 +1,5 @@
 import io
 import json
-import unittest
 from email.message import Message
 from socket import timeout as SocketTimeout
 from types import SimpleNamespace
@@ -9,6 +8,7 @@ from urllib.error import HTTPError, URLError
 
 from agent.model import GeminiAdapter, ModelError, ModelRateLimitError, ModelTimeoutError, ToolReply
 from agent.tools import TOOL_SPECS
+from tests import OfflineTestCase
 
 
 ENV = {"GEMINI_API_KEY": "unit-test-placeholder", "GEMINI_MODEL": "gemini-test"}
@@ -25,8 +25,9 @@ def stream(payload):
     return io.BytesIO(json.dumps(payload).encode())
 
 
-class GeminiAdapterTests(unittest.TestCase):
+class GeminiAdapterTests(OfflineTestCase):
     def setUp(self):
+        super().setUp()
         self.settings = ENV.copy()
         environment = patch("agent.model.os", SimpleNamespace(environ=self.settings))
         environment.start()

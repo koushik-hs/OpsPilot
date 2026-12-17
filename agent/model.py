@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from socket import timeout as SocketTimeout
-from typing import Optional, Sequence, Tuple
+from typing import Optional, Protocol, Sequence, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -71,6 +71,14 @@ class ModelTurn:
     finish_reason: Optional[str]
     _history: Tuple[dict, ...] = field(repr=False)
     _declarations: Tuple[dict, ...] = field(repr=False)
+
+
+class ModelAdapter(Protocol):
+    def start(self, prompt: str, tool_specs: Sequence[ToolSpec]) -> ModelTurn:
+        ...
+
+    def resume(self, turn: ModelTurn, replies: Sequence[ToolReply]) -> ModelTurn:
+        ...
 
 
 def _retry_after(value: Optional[str]) -> Optional[str]:

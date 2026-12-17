@@ -5,13 +5,16 @@ import subprocess
 import sys
 import tempfile
 import time
-import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from urllib.error import URLError
 
-from agent import actions, tools, verify
+from agent import actions, loop, tools, verify
+from agent.model import ToolCall
+from agent.scripted_model import ScriptedAdapter, ScriptedTurn
+from tests import NoGeminiTestCase, OfflineTestCase, docker_integration
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,18 +60,18 @@ with psycopg.connect(autocommit=True) as active, psycopg.connect() as transactio
         time.sleep(10.2)
         with psycopg.connect(autocommit=True) as recent:
             pids = [active.info.backend_pid, transaction.info.backend_pid, reader.info.backend_pid,
-                    recent.info.backend_pid]
+                    recent.info.backend_pid, 2_147_483_647]
             outcomes = maintenance.execute(
                 "SELECT * FROM catalog_ops.terminate_db_sessions(%s::integer[])", (pids,),
             ).fetchall()
-            print(json.dumps({"states": [states[pid] for pid in pids[:2]], "outcomes": outcomes}))
+            print(json.dumps({"pids": pids, "states": [states[pid] for pid in pids[:2]], "outcomes": outcomes}))
     finally:
         active.cancel()
         worker.join()
 """
 
 
-class ActionValidationTests(unittest.TestCase):
+class ActionValidationTests(OfflineTestCase):
     def test_invalid_inputs_never_start_a_command(self):
         calls = (
             (actions.restart_service, (), {}),
@@ -93,10 +96,33 @@ class ActionValidationTests(unittest.TestCase):
                     self.assertIsInstance(result["error"], str)
             compose.assert_not_called()
 
-    def test_docker_failure_is_returned(self):
+    def test_start_only_uses_one_scoped_container_and_reports_docker_failures(self):
+        container_id = "a" * 64
+        listing = subprocess.CompletedProcess([], 0, container_id.encode())
+        successful_start = subprocess.CompletedProcess([], 0)
+        with patch.object(actions, "_compose", return_value=listing) as compose, \
+                patch.object(actions.subprocess, "run", return_value=successful_start) as docker:
+            self.assertTrue(actions.restart_service("db", start_only=True)["ok"])
+            compose.assert_called_once_with("ps", "--all", "--quiet", "--no-trunc", "db")
+            docker.assert_called_once_with(
+                ["docker", "container", "start", container_id], cwd=ROOT, capture_output=True, timeout=20,
+            )
+        listing.stdout += b"\n" + b"b" * 64
+        with patch.object(actions, "_compose", return_value=listing), patch.object(actions.subprocess, "run") as docker:
+            self.assertFalse(actions.restart_service("db", start_only=True)["ok"])
+            docker.assert_not_called()
         with patch.object(actions, "_compose", side_effect=OSError("not available")):
             self.assertFalse(actions.restart_service("db")["ok"])
             self.assertFalse(actions.terminate_db_sessions([100])["ok"])
+
+    def test_ineligible_database_outcome_is_a_failed_action(self):
+        sessions = [{"pid": 41, "status": "ineligible"}]
+        response = subprocess.CompletedProcess([], 0, json.dumps(sessions).encode())
+        with patch.object(actions, "_compose", return_value=response) as compose:
+            result = actions.terminate_db_sessions([41])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["data"]["sessions"], sessions)
+        self.assertEqual(json.loads(compose.call_args.kwargs["input"])["pids"], [41])
 
     def test_failed_reload_restores_previous_file(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -119,19 +145,16 @@ class ActionValidationTests(unittest.TestCase):
             self.assertFalse(tools.invoke_tool(name, {})["ok"])
 
 
-class VerifyTests(unittest.TestCase):
+class VerifyTests(OfflineTestCase):
     def setUp(self):
+        super().setUp()
         self.elapsed = 0.0
         self.opener = Mock()
-        self.enter_context(patch.object(verify, "time", SimpleNamespace(
+        self.start_patch(patch.object(verify, "time", SimpleNamespace(
             monotonic=lambda: self.elapsed, sleep=self.advance,
         )))
-        self.enter_context(patch.object(verify, "os", SimpleNamespace(environ={"OPSPILOT_PORT": "18080"})))
-        self.enter_context(patch.object(verify, "build_opener", return_value=self.opener))
-
-    def enter_context(self, manager):
-        self.addCleanup(manager.stop)
-        return manager.start()
+        self.start_patch(patch.object(verify, "os", SimpleNamespace(environ={"OPSPILOT_PORT": "18080"})))
+        self.start_patch(patch.object(verify, "build_opener", return_value=self.opener))
 
     def advance(self, seconds):
         self.elapsed += seconds
@@ -155,12 +178,19 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(result["data"]["attempts"], 30)
         self.assertEqual(self.opener.open.call_args.kwargs["timeout"], 1)
 
+    def test_unhealthy_initial_probe_does_not_wait_for_recovery(self):
+        self.opener.open.side_effect = URLError("unavailable")
+        self.assertFalse(verify.health_check(retry=False)["ok"])
+        self.opener.open.assert_called_once()
+        self.assertEqual(self.elapsed, 0)
+
 
 def run(*args, timeout=70):
     return subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
 
 
-class DemoActionIntegrationTests(unittest.TestCase):
+@docker_integration
+class DemoActionIntegrationTests(NoGeminiTestCase):
     @classmethod
     def setUpClass(cls):
         started = run(
@@ -177,6 +207,7 @@ class DemoActionIntegrationTests(unittest.TestCase):
             raise RuntimeError(migration.stderr.decode(errors="replace"))
 
     def setUp(self):
+        super().setUp()
         self.assert_healthy()
 
     def assert_healthy(self):
@@ -200,6 +231,50 @@ class DemoActionIntegrationTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         return {row["pid"]: row for row in result["data"]["sessions"]}
 
+    def eligible_session(self):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            for pid, row in self.sessions().items():
+                if row["state"] == "idle" and (row["idle_seconds"] or 0) >= 10:
+                    return pid
+            time.sleep(0.25)
+        self.fail("An idle API session did not reach the ten-second minimum")
+
+    def postmaster_start(self):
+        result = tools._compose(
+            "exec", "-T", "db", "psql", "-X", "-U", "postgres", "-d", "catalog",
+            "-Atc", "SELECT pg_postmaster_start_time()",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        timestamp = result.stdout.decode().strip()
+        self.assertTrue(timestamp)
+        return timestamp
+
+    def run_script(self, turns, *, approval=None):
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(output):
+            trace_dir = Path(directory)
+            unexpected_prompt = AssertionError("This scripted run must not ask for approval") if approval is None else None
+            with patch.object(loop, "GeminiAdapter", side_effect=AssertionError("Use the script")), \
+                    patch("builtins.input", return_value=approval, side_effect=unexpected_prompt) as prompt:
+                loop.main(ScriptedAdapter(turns), trace_dir=trace_dir)
+            if approval is not None:
+                prompt.assert_called_once()
+            trace_file, = trace_dir.glob("run-*.json")
+            trace = json.loads(trace_file.read_text(encoding="utf-8"))
+        return output.getvalue(), trace
+
+    def assert_scripted_recovery(self, output, trace, action, decision):
+        self.assertFalse(trace[0]["initial_health"]["ok"])
+        entry, = (item for item in trace if item.get("tool") == action)
+        self.assertEqual(entry["decision"], decision)
+        self.assertTrue(entry["result"]["action"]["ok"], entry)
+        self.assertTrue(entry["result"]["health_after"]["ok"], entry)
+        self.assertEqual(trace[-1], {"final_health_ok": True})
+        self.assertIn(f"policy: {decision}", output)
+        self.assertIn("VERIFIED HEALTHY", output)
+        self.assert_healthy()
+
     def maintenance(self, pids):
         return tools._compose(
             "exec", "-T", "api", "python", "/app/session_admin.py", "terminate",
@@ -213,6 +288,63 @@ class DemoActionIntegrationTests(unittest.TestCase):
         restarted = actions.restart_service("db")
         self.assertTrue(restarted["ok"], restarted)
         self.assert_healthy()
+
+    def test_scripted_loop_restarts_and_verifies_the_demo(self):
+        self.break_demo("db_down")
+        output, trace = self.run_script([
+            ScriptedTurn((ToolCall("inspect-db", "service_status", {"service": "db"}),)),
+            ScriptedTurn((ToolCall("restart-db", "restart_service", {"service": "db"}),)),
+        ])
+        self.assert_scripted_recovery(output, trace, "restart_service", "auto")
+        started_at = self.postmaster_start()
+        started = actions.restart_service("db", start_only=True)
+        self.assertTrue(started["ok"], started)
+        self.assertEqual(self.postmaster_start(), started_at, "Starting an already running container restarted it")
+
+    def test_scripted_loop_approved_proxy_rollback(self):
+        self.break_demo("bad_proxy_config")
+        output, trace = self.run_script([
+            ScriptedTurn((ToolCall("inspect-proxy", "read_config", {}),)),
+            ScriptedTurn((ToolCall("rollback-proxy", "rollback_config", {}),)),
+        ], approval="y")
+        self.assert_scripted_recovery(output, trace, "rollback_config", "ask")
+        self.assertEqual(tools._ACTIVE_CONFIG.read_bytes(), actions._GOOD_CONFIG.read_bytes())
+
+    def test_scripted_loop_approved_session_termination_preserves_postmaster(self):
+        self.break_demo("db_connections_exhausted")
+        started_at = self.postmaster_start()
+        original = self.sessions()
+        self.assertEqual(len(original), 5)
+        target = self.eligible_session()
+
+        output, trace = self.run_script([
+            ScriptedTurn((ToolCall("inspect-sessions", "db_sessions", {}),)),
+            ScriptedTurn((ToolCall("terminate-session", "terminate_db_sessions", {"pids": [target]}),)),
+        ], approval="y")
+
+        self.assert_scripted_recovery(output, trace, "terminate_db_sessions", "ask")
+        self.assertEqual(self.postmaster_start(), started_at, "PostgreSQL restarted during session remediation")
+        self.assertEqual(set(self.sessions()), set(original) - {target})
+        self.assertEqual(trace[-2]["result"]["action"]["data"]["sessions"], [{"pid": target, "status": "terminated"}])
+
+    def test_scripted_loop_rejects_rollback_without_executing_it(self):
+        self.break_demo("bad_proxy_config")
+        broken = tools._ACTIVE_CONFIG.read_bytes()
+        rollback = Mock(wraps=actions.rollback_config)
+        with patch.dict(loop.ACTIONS, {"rollback_config": rollback}):
+            output, trace = self.run_script([
+                ScriptedTurn((ToolCall("inspect-proxy", "read_config", {}),)),
+                ScriptedTurn((ToolCall("rollback-proxy", "rollback_config", {}),)),
+                ScriptedTurn(text="Leave the incident for a human."),
+            ], approval="n")
+        rollback.assert_not_called()
+        entry, = (item for item in trace if item.get("tool") == "rollback_config")
+        self.assertEqual(entry["decision"], "rejected")
+        self.assertEqual(trace[-1], {"final_health_ok": False})
+        self.assertIn("Action rejected", output)
+        self.assertIn("STILL BROKEN", output)
+        self.assertEqual(tools._ACTIVE_CONFIG.read_bytes(), broken)
+        self.assertEqual(tools.get_metrics()["data"]["http_status"], 502)
 
     def test_proxy_restart_preserves_bad_config_and_rollback_recovers(self):
         self.break_demo("bad_proxy_config")
@@ -262,19 +394,14 @@ class DemoActionIntegrationTests(unittest.TestCase):
         self.break_demo("db_connections_exhausted")
         original = self.sessions()
         self.assertEqual(len(original), 5)
-        deadline = time.monotonic() + 15
-        while True:
-            eligible = [pid for pid, row in self.sessions().items() if (row["idle_seconds"] or 0) >= 10]
-            if eligible:
-                break
-            if time.monotonic() >= deadline:
-                self.fail("An idle API session did not reach the ten-second minimum")
-            time.sleep(0.25)
-
-        target = eligible[0]
-        rejected = self.maintenance([target, *range(2_147_483_643, 2_147_483_648)])
-        self.assertNotEqual(rejected.returncode, 0, "The database accepted a batch of six PIDs")
-        self.assertEqual(set(self.sessions()), set(original))
+        target = self.eligible_session()
+        invalid_batches = ([], [target, target], [target, 0], [target, -1], [target, None],
+                           [target, *range(2_147_483_643, 2_147_483_648)])
+        for pids in invalid_batches:
+            with self.subTest(pids=pids):
+                rejected = self.maintenance(pids)
+                self.assertNotEqual(rejected.returncode, 0, "The database accepted an invalid PID batch")
+                self.assertEqual(set(self.sessions()), set(original))
 
         result = actions.terminate_db_sessions([target])
         self.assertTrue(result["ok"], result)
@@ -320,4 +447,4 @@ class DemoActionIntegrationTests(unittest.TestCase):
         observed = json.loads(result.stdout)
         self.assertEqual([row["state"] for row in observed["states"]], ["active", "idle in transaction"])
         self.assertEqual([row["idle_seconds"] for row in observed["states"]], [None, None])
-        self.assertEqual([row["status"] for row in observed["outcomes"]], ["ineligible"] * 4)
+        self.assertEqual(observed["outcomes"], [{"pid": pid, "status": "ineligible"} for pid in observed["pids"]])

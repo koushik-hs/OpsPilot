@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -18,12 +19,25 @@ _ROLLBACK_LOCK = Lock()
 _IO_FAILURE = (OSError, RuntimeError, subprocess.TimeoutExpired)
 
 
-def restart_service(service: Optional[DemoService] = None, *extra: object, **unknown: object) -> ToolResult:
+def restart_service(
+    service: Optional[DemoService] = None, *extra: object, start_only: bool = False, **unknown: object,
+) -> ToolResult:
     """Restart exactly one existing demo service."""
-    if extra or unknown or not _supported(service):
+    if extra or unknown or not _supported(service) or type(start_only) is not bool:
         return _result(error="Expected one demo service: proxy, api, db, or cache")
     try:
-        outcome = _compose("restart", "--no-deps", "--timeout", "5", service, timeout=20)
+        if start_only:
+            # A concurrent start must not turn an automatic recovery into a restart.
+            listing = _compose("ps", "--all", "--quiet", "--no-trunc", service)
+            container = listing.stdout.strip()
+            if listing.returncode or not re.fullmatch(rb"[0-9a-f]{64}", container):
+                return _result(error="Could not identify one demo service container", service=service)
+            outcome = subprocess.run(
+                ["docker", "container", "start", container.decode("ascii")],
+                cwd=_DEMO.parent, capture_output=True, timeout=20,
+            )
+        else:
+            outcome = _compose("restart", "--no-deps", "--timeout", "5", service, timeout=20)
     except _IO_FAILURE:
         return _result(error="Docker Compose could not restart the service", service=service)
     return _result(

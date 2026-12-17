@@ -47,8 +47,8 @@ def _check_once(opener, url: str, timeout: float) -> ToolResult:
     )
 
 
-def health_check() -> ToolResult:
-    """Retry the public health endpoint for up to 30 seconds."""
+def health_check(*, retry: bool = True) -> ToolResult:
+    """Probe public health once or retry for up to 30 seconds."""
     port = os.environ.get("OPSPILOT_PORT", "8080")
     if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
         return _result(error="Invalid local demo port", healthy=False, attempts=0)
@@ -61,7 +61,7 @@ def health_check() -> ToolResult:
     while (remaining := deadline - time.monotonic()) > 0:
         attempts += 1
         last = _check_once(opener, url, timeout=min(5, remaining))
-        if last["ok"]:
+        if last["ok"] or not retry:
             break
         remaining = deadline - time.monotonic()
         if remaining > 0:

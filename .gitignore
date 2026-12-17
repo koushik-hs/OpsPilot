@@ -7,3 +7,4 @@ venv/
 *.env
 *.env.*
 /demo_app/nginx/runtime/
+/traces/
