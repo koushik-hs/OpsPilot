@@ -2,8 +2,13 @@
 set -eu
 
 config=/etc/nginx/runtime/nginx.conf
-if [ ! -f "$config" ]; then
-    cp /etc/nginx/nginx.good.conf "$config"
+initialized=/tmp/nginx-config-initialized
+if [ ! -e "$initialized" ]; then
+    # Seed only on this container's first start. A restart must use the runtime file.
+    if [ ! -e "$config" ] && [ ! -L "$config" ]; then
+        cp -n /etc/nginx/nginx.good.conf "$config"
+    fi
+    touch "$initialized"
 fi
 
 # Nginx writes access logs as JSON. Preserve the native error message in JSON too.

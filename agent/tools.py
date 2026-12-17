@@ -76,8 +76,8 @@ def _supported(service: object) -> bool:
     return isinstance(service, str) and service in INTERNAL_PORTS
 
 
-def _compose(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([*_COMPOSE, *args], cwd=_PROJECT, capture_output=True, timeout=12)
+def _compose(*args: str, input: Optional[bytes] = None, timeout: int = 12) -> subprocess.CompletedProcess:
+    return subprocess.run([*_COMPOSE, *args], cwd=_PROJECT, capture_output=True, input=input, timeout=timeout)
 
 
 def service_status(service: Optional[DemoService] = None) -> ToolResult:
@@ -111,13 +111,15 @@ def service_status(service: Optional[DemoService] = None) -> ToolResult:
 
 
 def get_logs(service: DemoService, limit: int = DEFAULT_LOG_LINES) -> ToolResult:
-    """Return a tail of this service's application logs."""
+    """Return a tail of this service's application logs from the last five minutes."""
     if not _supported(service):
         return _result(error="Unknown demo service")
     if type(limit) is not int or not 1 <= limit <= MAX_LOG_LINES:
         return _result(error=f"Log limit must be an integer from 1 to {MAX_LOG_LINES}")
     try:
-        response = _compose("logs", "--no-color", "--no-log-prefix", "--tail", str(limit + 1), service)
+        response = _compose(
+            "logs", "--no-color", "--no-log-prefix", "--since", "5m", "--tail", str(limit + 1), service,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return _result(error="Could not read demo logs from Docker Compose")
     if response.returncode:
@@ -185,7 +187,23 @@ def db_connections() -> ToolResult:
     return _result(open=count, limit=limit)
 
 
-_TOOLS = {tool.__name__: tool for tool in (service_status, get_logs, get_metrics, read_config, db_connections)}
+def db_sessions() -> ToolResult:
+    """List API-role session PIDs, states, and idle time in seconds."""
+    try:
+        response = _compose("exec", "-T", "api", "python", "/app/session_admin.py", "list")
+        if response.returncode:
+            return _result(error="PostgreSQL session information is unavailable")
+        sessions = json.loads(response.stdout)
+        if not isinstance(sessions, list):
+            return _result(error="PostgreSQL returned an invalid session result")
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return _result(error="PostgreSQL session information is unavailable")
+    return _result(sessions=sessions[:100], truncated=len(sessions) > 100)
+
+
+_TOOLS = {
+    tool.__name__: tool for tool in (service_status, get_logs, get_metrics, read_config, db_connections, db_sessions)
+}
 _SERVICE_SCHEMA = {"type": "string", "enum": list(INTERNAL_PORTS)}
 _PARAMETERS = {
     "service_status": {"service": _SERVICE_SCHEMA},

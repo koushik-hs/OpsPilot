@@ -37,9 +37,11 @@ services:
     environment:
       POSTGRES_DB: catalog
       POSTGRES_PASSWORD: postgres_local
+      CATALOG_MAINTENANCE_PASSWORD: ${OPSPILOT_MAINTENANCE_PASSWORD:-catalog_maintenance_local}
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/01-catalog.sql:ro
+      - ./db/session_permissions.sql:/docker-entrypoint-initdb.d/02-session-permissions.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "catalog"]
       interval: 1s

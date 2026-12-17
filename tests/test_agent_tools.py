@@ -44,9 +44,26 @@ class ToolValidationTests(unittest.TestCase):
         rows = "\n".join(f"line {number}" for number in range(100)).encode()
         with patch.object(tools, "_compose", return_value=subprocess.CompletedProcess([], 0, rows)) as compose:
             result = tools.get_logs("api")
-        compose.assert_called_once_with("logs", "--no-color", "--no-log-prefix", "--tail", "51", "api")
+        compose.assert_called_once_with(
+            "logs", "--no-color", "--no-log-prefix", "--since", "5m", "--tail", "51", "api",
+        )
         self.assertEqual(result["data"]["logs"].splitlines(), [f"line {number}" for number in range(50, 100)])
         self.assertTrue(result["truncated"])
+
+    def test_logs_exclude_lines_older_than_five_minutes(self):
+        entries = [(6, "older line"), (4, "recent line"), (1, "latest line")]
+
+        def compose_logs(*args):
+            minutes = float("inf")
+            if "--since" in args:
+                minutes = int(args[args.index("--since") + 1].removesuffix("m"))
+            output = "\n".join(line for age, line in entries if age <= minutes).encode()
+            return subprocess.CompletedProcess(args, 0, output)
+
+        with patch.object(tools, "_compose", side_effect=compose_logs):
+            result = tools.get_logs("api")
+        self.assertEqual(result["data"]["logs"].splitlines(), ["recent line", "latest line"])
+        self.assertFalse(result["truncated"])
 
     def test_log_byte_cap_keeps_the_most_recent_evidence(self):
         rows = (("α\t\"" * 300 + "\n") * 49 + "latest error\n").encode()
@@ -128,7 +145,7 @@ class DemoToolsIntegrationTests(unittest.TestCase):
         self.assertEqual(traffic.returncode, 1, traffic.stderr or traffic.stdout)
         self.assertRegex(traffic.stdout, r"Traffic sent [1-9]\d* requests, [1-9]\d* failed", traffic.stderr)
         results, states = self.observe(log_service)
-        print(f"\n{name}: all five tools called after traffic ({traffic.stdout.strip()})", flush=True)
+        print(f"\n{name}: all {len(results)} read tools called after traffic ({traffic.stdout.strip()})", flush=True)
         return results, states
 
     def reset_fault(self, name):
