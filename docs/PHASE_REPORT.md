@@ -131,3 +131,5 @@ Results: 44 offline tests and 3 stdio tests passed (21 opt-in tests skipped in t
 The bundled Chromium download timed out, so the test used installed Edge. The browser runs found a Windows launcher path quoting issue and a missing `ProgramFiles` variable needed for Docker's Compose plugin discovery. Both were corrected before the passing run. No Gemini calls were made.
 
 Known limitations: The dashboard API runs one rehearsal at a time in one local worker. In-flight investigations are not automatically relaunched when that API stops. The incident journal remains available, and a broken demo may need a fixture reset before another rehearsal.
+
+Implementation commit: `85f0101788c246d36e8964d5bc9b6a02118906e3`.
