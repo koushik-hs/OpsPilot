@@ -68,4 +68,4 @@ Results: 38 offline tests passed under Python 3.9, and 41 tests including real s
 
 Known limitations: the MCP approval replay cache is per stdio session. Durable incident state and approval use are Phase 2.
 
-Implementation commit to be recorded immediately after creation.
+Implementation commit: `ff086ce695e1d7a2f8f25f5c1cbfd6118a06658e`.
