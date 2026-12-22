@@ -282,3 +282,5 @@ PASS | HTTP 200 | PostgreSQL ok | Redis ok
 ```
 
 Known limitations: The replay is a filtered record of the scripted batch. The escalation recordings retain their original tool outcomes, including a log argument error corrected in Phase 6. Live Gemini reasoning and diagnosis remain unmeasured. PostgreSQL's separate session-state check and signal leave the concurrency limitation described in the architecture notes.
+
+Implementation commit: `3379fa1eb9d1e860004bb75a418dde518721fea9`.
