@@ -96,3 +96,5 @@ git diff --check
 Results: 38 offline tests passed on Python 3.9.1, with 23 opt-in tests skipped. The six state tests passed on their own. The combined Python 3.11 run passed all 61 tests in 200.505 seconds. Cleanup restored HTTP 200 with PostgreSQL and Redis healthy. No Gemini API calls were made.
 
 Known limitations: The state database listens on loopback and uses local development credentials. A healthy public probe can reconcile interrupted work. An action with an uncertain outcome and an unhealthy probe escalates for human review. External side effects cannot participate in the state database transaction.
+
+Implementation commit: `7effe7ca97b09e3bd835c430f98176e75445b3d7`.
