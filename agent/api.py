@@ -7,7 +7,6 @@ import secrets
 import subprocess
 import sys
 import time
-from pathlib import Path
 from threading import Lock, Thread
 from typing import Literal, Optional
 from uuid import UUID
@@ -20,10 +19,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agent import loop, verify
 from agent.state import StateStore
-from evals.catalog import scenarios as scenario_catalog
+from evals.catalog import ROOT, run_fixture, scenarios as scenario_catalog
 
 
-ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = {name: item["label"] for name, item in scenario_catalog().items()}
 
 
@@ -35,23 +33,6 @@ class StartIncident(BaseModel):
 class DecideApproval(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["approved", "rejected"]
-
-
-def run_fixture(operation, scenario):
-    """Only the fixed fault runner gets to receive an operator scenario ID."""
-    if operation not in ("break", "reset") or scenario not in SCENARIOS:
-        raise ValueError("Unsupported demo fixture")
-    env = {name: os.environ[name] for name in (
-        "PATH", "SystemRoot", "SystemDrive", "ProgramFiles", "ProgramData", "USERPROFILE", "HOME", "TEMP", "TMP",
-        "OPSPILOT_PORT",
-    ) if name in os.environ}
-    env["COMPOSE_PROJECT_NAME"] = "opspilot-demo"
-    env["COMPOSE_DISABLE_ENV_FILE"] = "1"
-    subprocess.run(
-        [sys.executable, str(ROOT / "faults" / "run.py"), operation, scenario],
-        cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, check=True, timeout=65,
-    )
 
 
 def public_event(row):

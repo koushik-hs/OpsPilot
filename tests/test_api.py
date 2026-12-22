@@ -93,10 +93,10 @@ class ApiTests(NoGeminiTestCase):
         self.assertEqual(result["events"], [{"seq": 4, "step": 1, "text": "Investigating"}])
 
     def test_fixture_starts_only_the_local_runner_with_a_scoped_environment(self):
-        from agent.api import ROOT, run_fixture
+        from evals.catalog import ROOT, run_fixture
 
-        with patch("agent.api.os.environ", {"ProgramFiles": "fake-system-path", "UNRELATED_SETTING": "private"}), \
-                patch("agent.api.subprocess.run") as run:
+        with patch("evals.catalog.os.environ", {"ProgramFiles": "fake-system-path", "UNRELATED_SETTING": "private"}), \
+                patch("evals.catalog.subprocess.run") as run:
             with self.assertRaises(ValueError):
                 run_fixture("break", "../private")
             run.assert_not_called()

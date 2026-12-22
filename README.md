@@ -103,3 +103,17 @@ npm test
 ```
 
 To use an installed Edge browser, set `$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'` and skip installing Playwright Chromium.
+
+## Evaluations
+
+Start the demo and state database, then run the evaluator from the repository root. It uses the scripted adapter by default. An optional `--scenario` list limits the catalog. Each case runs three times. Reuse the batch ID to skip completed repetitions and continue from the saved state.
+
+```powershell
+$env:OPSPILOT_PORT = '18080'
+.\.venv\Scripts\python.exe -m evals.run --batch local-sanity --write-report
+.\.venv\Scripts\python.exe -m evals.run --batch quick --scenario db_down bad_proxy_config --write-report
+```
+
+Run one batch at a time with the dashboard idle. The evaluator resets after each repetition and writes progress to PostgreSQL and an ignored JSON file in `evals/runs/`. The scope guard blocks automatic fixes outside the expected action set. For dangerous fixes, the scripted approver checks the exact arguments and current session eligibility before the normal approval path can authorize the call.
+
+To run Gemini yourself, add `--live --delay 5 --rate-limit-retries 3` with the existing Gemini settings and a new batch ID. The baseline receives one bounded logs-and-config snapshot and no tools. The [scoreboard](evals/results.md) separates development from held-out results and records the limitations of scripted and live scoring.

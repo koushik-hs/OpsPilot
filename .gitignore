@@ -9,6 +9,7 @@ venv/
 /demo_app/nginx/runtime/
 /demo_app/.fixture-runtime.yaml
 /traces/
+/evals/runs/
 /dashboard/.next/
 /dashboard/node_modules/
 /dashboard/playwright-report/

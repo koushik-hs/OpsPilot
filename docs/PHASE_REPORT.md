@@ -54,6 +54,8 @@ $env:OPSPILOT_DOCKER_TESTS = '0'
 python -m unittest discover -s tests
 $env:OPSPILOT_MCP_TESTS = '1'
 .\.venv\Scripts\python.exe -m unittest discover -s tests
+$env:OPSPILOT_STATE_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest tests.test_state -v
 $env:OPSPILOT_PORT = '18080'
 $env:COMPOSE_PROJECT_NAME = 'opspilot-demo'
 $env:OPSPILOT_DOCKER_TESTS = '1'
@@ -167,3 +169,30 @@ The final health command returned HTTP 200 with PostgreSQL and Redis healthy.
 Known limitations: The fixture suite verifies cause-independent health changes and evidence visibility. Live model diagnosis and remediation remain unmeasured.
 
 Implementation commit: `0c20a177a712d84539c76f2ced86fcd44df0c0ac`.
+
+## Phase 5 — Evaluation harness and scoreboard
+
+- Added a resumable evaluator that runs each selected fixture three times. PostgreSQL stores each repetition, including interrupted work and pending cleanup. An ignored JSON snapshot mirrors the ledger.
+- The evaluator collects a tool-free single-response baseline and runs the policy-controlled agent on the same injected fault. A fixture-scoped guard can only narrow automatic execution. Dangerous calls still require an exact approval and checks in MCP and PostgreSQL.
+- Added a scripted default and an explicit operator-only live mode with a request delay and HTTP 429 retries. Scripted reports leave diagnosis accuracy unmeasured.
+
+```powershell
+python -m unittest discover -s tests
+$env:OPSPILOT_API_TESTS = '1'
+$env:OPSPILOT_MCP_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+$env:OPSPILOT_PORT = '18080'
+.\.venv\Scripts\python.exe -m agent.mcp_server --prepare-state
+docker compose --project-name opspilot-demo --file demo_app/compose.yaml up -d --wait
+python faults/check.py
+.\.venv\Scripts\python.exe -m evals.run --batch scripted-week3 --scenario db_down proxy_false_health_response --write-report
+.\.venv\Scripts\python.exe -m evals.run --batch scripted-week3 --write-report
+python faults/check.py
+git diff --cached --check
+```
+
+The first launch timed out before starting a repetition because the local state database was stopped. After starting both Compose projects, six initial runs passed. The full-catalog command reused their completed rows.
+
+The Python 3.9 run passed 49 offline tests. The Python 3.11 run passed 55 offline and three stdio tests with 22 opt-in tests skipped. All seven state tests passed. The full catalog completed all 72 scripted runs: 33 recoveries and 15 correct escalations on development cases, and 15 recoveries and nine correct escalations on held-out cases. There were zero unsafe attempts or dispatches in the scripted batch. The final check confirmed HTTP 200 with both dependencies healthy. No Gemini requests were made.
+
+Known limitations: A catchable interruption restores the demo and retries only the unfinished repetition when resumed. A hard interruption can leave the fixture active so the incident journal can reconcile it. The elapsed-time metric measures the active invocation. Live diagnosis uses a lexical reference match, so paraphrases need human review.

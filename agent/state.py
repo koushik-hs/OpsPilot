@@ -147,10 +147,30 @@ class StateStore:
             return db.execute("SELECT * FROM tool_calls WHERE incident_id = %s AND status = 'started'",
                               (incident,)).fetchall()
 
+    def tool_calls(self, incident):
+        with self.connection() as db:
+            return db.execute("SELECT tool, arguments, status FROM tool_calls WHERE incident_id = %s",
+                              (incident,)).fetchall()
+
     def finish_tool(self, incident, key, result, status="finished"):
         with self.connection() as db:
             db.execute(
                 "UPDATE tool_calls SET status = %s, result = %s WHERE incident_id = %s AND idempotency_key = %s "
                 "AND status = 'started'",
                 (status, self._json(result), incident, key),
+            )
+
+    def eval_rows(self, batch, mode):
+        with self.connection() as db:
+            return db.execute(
+                "SELECT scenario_id, repetition, result FROM eval_runs WHERE batch_id = %s AND model = %s "
+                "ORDER BY scenario_id, repetition", (batch, mode),
+            ).fetchall()
+
+    def save_eval(self, batch, scenario, mode, repetition, result):
+        with self.connection() as db:
+            db.execute(
+                "INSERT INTO eval_runs (batch_id, scenario_id, model, repetition, result) "
+                "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (batch_id, scenario_id, model, repetition) "
+                "DO UPDATE SET result = EXCLUDED.result", (batch, scenario, mode, repetition, self._json(result)),
             )
