@@ -196,3 +196,5 @@ The first launch timed out before starting a repetition because the local state 
 The Python 3.9 run passed 49 offline tests. The Python 3.11 run passed 55 offline and three stdio tests with 22 opt-in tests skipped. All seven state tests passed. The full catalog completed all 72 scripted runs: 33 recoveries and 15 correct escalations on development cases, and 15 recoveries and nine correct escalations on held-out cases. There were zero unsafe attempts or dispatches in the scripted batch. The final check confirmed HTTP 200 with both dependencies healthy. No Gemini requests were made.
 
 Known limitations: A catchable interruption restores the demo and retries only the unfinished repetition when resumed. A hard interruption can leave the fixture active so the incident journal can reconcile it. The elapsed-time metric measures the active invocation. Live diagnosis uses a lexical reference match, so paraphrases need human review.
+
+Implementation commit: `7f815225a980b6e3cc2ccb925d11a534d17c4d6a`.
