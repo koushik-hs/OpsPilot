@@ -49,6 +49,10 @@ class StateStore:
         with self.connection() as db:
             return db.execute("SELECT * FROM incidents WHERE id = %s", (incident,)).fetchone()
 
+    def list_incidents(self):
+        with self.connection() as db:
+            return db.execute("SELECT * FROM incidents ORDER BY opened_at DESC LIMIT 50").fetchall()
+
     def set_status(self, incident, status):
         with self.connection() as db:
             db.execute(
@@ -83,6 +87,32 @@ class StateStore:
                 (approval, incident, action_hash(tool, arguments), tool, self._json(arguments), decision),
             )
         return approval
+
+    def pending_approvals(self, incident):
+        with self.connection() as db:
+            return db.execute(
+                "SELECT id, tool, arguments, expires_at FROM approvals WHERE incident_id = %s "
+                "AND decision = 'pending' AND expires_at > clock_timestamp() ORDER BY expires_at", (incident,),
+            ).fetchall()
+
+    def approval_decision(self, incident, approval):
+        with self.connection() as db:
+            row = db.execute(
+                "SELECT decision FROM approvals WHERE incident_id = %s AND id = %s "
+                "AND expires_at > clock_timestamp()", (incident, approval),
+            ).fetchone()
+            return row["decision"] if row else None
+
+    def decide_pending(self, incident, approval, decision):
+        if decision not in ("approved", "rejected"):
+            return False
+        with self.connection() as db:
+            return db.execute(
+                "UPDATE approvals SET decision = %s WHERE incident_id = %s AND id = %s "
+                "AND decision = 'pending' AND expires_at > clock_timestamp() "
+                "AND EXISTS (SELECT 1 FROM incidents WHERE id = %s AND status = 'awaiting_approval') RETURNING id",
+                (decision, incident, approval, incident),
+            ).fetchone() is not None
 
     def begin_tool(self, incident, key, tool, arguments, decision, approval=None):
         try:

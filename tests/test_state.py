@@ -51,6 +51,25 @@ class StateIntegrationTests(NoGeminiTestCase):
         self.store.finish_tool(self.incident, "unique", _result())
         self.assertFalse(self.store.begin_tool(self.incident, "unique", "restart_service", args, "auto"))
 
+    def test_operator_decision_is_scoped_atomic_and_rejects_expired_requests(self):
+        args = {"pids": [41]}
+        tool = "terminate_db_sessions"
+        approval = self.store.create_approval(self.incident, tool, args, "pending")
+        other = self.store.create_incident("other-state-validation")
+        self.assertFalse(self.store.decide_pending(self.incident, approval, "approved"))
+        self.store.set_status(self.incident, "awaiting_approval")
+        self.assertFalse(self.store.decide_pending(other, approval, "approved"))
+        self.assertEqual(self.store.pending_approvals(self.incident)[0]["arguments"], args)
+        self.assertTrue(self.store.decide_pending(self.incident, approval, "approved"))
+        self.assertFalse(self.store.decide_pending(self.incident, approval, "rejected"))
+        self.assertEqual(self.store.approval_decision(self.incident, approval), "approved")
+        self.assertTrue(self.store.begin_tool(self.incident, "operator", tool, args, "ask", approval))
+        expired = self.store.create_approval(self.incident, tool, args, "pending")
+        with self.store.connection() as db:
+            db.execute("UPDATE approvals SET expires_at = clock_timestamp() WHERE id = %s", (expired,))
+        self.assertFalse(self.store.decide_pending(self.incident, expired, "approved"))
+        self.assertEqual(self.store.pending_approvals(self.incident), [])
+
     def run_with_power_loss(self, point):
         adapter = lambda: ScriptedAdapter([ScriptedTurn((ToolCall("restart", "restart_service", {"service": "db"}),))])
         healthy = False

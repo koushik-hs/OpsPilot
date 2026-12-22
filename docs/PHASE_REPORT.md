@@ -98,3 +98,36 @@ Results: 38 offline tests passed on Python 3.9.1, with 23 opt-in tests skipped. 
 Known limitations: The state database listens on loopback and uses local development credentials. A healthy public probe can reconcile interrupted work. An action with an uncertain outcome and an unhealthy probe escalates for human review. External side effects cannot participate in the state database transaction.
 
 Implementation commit: `7effe7ca97b09e3bd835c430f98176e75445b3d7`.
+
+## Phase 3 — API and dashboard
+
+- Added a bearer-protected loopback FastAPI service and a local Next.js dashboard with fault controls, persisted evidence, and exact-action approval cards. The browser calls a same-origin route that keeps the API token on the server.
+- Operator approvals are stored as pending rows and decided atomically for the same incident. The loop consumes the decided row through the existing exact-action database check.
+- The API uses the scripted model by default. The browser test covers a cross-origin refusal, approval of the exact rollback, and verified recovery on the real demo.
+
+```powershell
+$env:OPSPILOT_API_TESTS = '1'
+$env:OPSPILOT_MCP_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+$env:OPSPILOT_STATE_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest tests.test_state -v
+$env:OPSPILOT_PORT = '18080'
+$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'
+$env:NEXT_TELEMETRY_DISABLED = '1'
+Set-Location dashboard
+npm run build
+npm test
+Set-Location ..
+$env:OPSPILOT_STATE_TESTS = '0'
+$env:OPSPILOT_DOCKER_TESTS = '1'
+$env:COMPOSE_PROJECT_NAME = 'opspilot-demo'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -k IntegrationTests -v
+python faults/check.py
+git diff --check
+```
+
+Results: 44 offline tests and 3 stdio tests passed (21 opt-in tests skipped in that run). All 7 state tests passed. All 14 demo Docker tests passed in 218.657 seconds. The production dashboard build passed. The browser test passed in 39.3 seconds and checked public health again after resetting the fixture. The final check returned HTTP 200 with PostgreSQL and Redis healthy.
+
+The bundled Chromium download timed out, so the test used installed Edge. The browser runs found a Windows launcher path quoting issue and a missing `ProgramFiles` variable needed for Docker's Compose plugin discovery. Both were corrected before the passing run. No Gemini calls were made.
+
+Known limitations: The dashboard API runs one rehearsal at a time in one local worker. In-flight investigations are not automatically relaunched when that API stops. The incident journal remains available, and a broken demo may need a fixture reset before another rehearsal.

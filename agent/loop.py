@@ -4,9 +4,9 @@ import argparse
 import json
 import time
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from agent import policy, verify
 from agent.mcp_client import connect_tools
@@ -21,7 +21,14 @@ PROMPT = (
 )
 MAX_STEPS = 15
 MAX_FAILED_FIXES = 2
-Approver = Callable[[str, dict], bool]
+
+
+@dataclass(frozen=True)
+class ApprovedAction:
+    approval_id: str
+
+
+Approver = Callable[[str, dict], Optional[Union[bool, ApprovedAction]]]
 
 
 def refused(reason):
@@ -73,8 +80,12 @@ def run_action(client, call, approve: Approver, *, journal=None, key=None):
     if decision == policy.ASK:
         if journal is not None:
             journal.status("awaiting_approval")
-        approved = approve(call.name, deepcopy(args)) is True
-        if journal is not None:
+        response = approve(call.name, deepcopy(args))
+        approved = response is True
+        if journal is not None and isinstance(response, ApprovedAction):
+            approval_id = response.approval_id
+            approved = True  # The journal still validates and consumes the stored approval.
+        elif journal is not None and type(response) is bool:
             approval_id = journal.store.create_approval(
                 journal.incident, call.name, args, "approved" if approved else "rejected",
             )

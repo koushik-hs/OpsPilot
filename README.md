@@ -21,7 +21,7 @@ After an attempted fix, the [verifier](agent/verify.py) retries the public endpo
 | `terminate_db_sessions` | `ask` | Request termination of one to five distinct PostgreSQL PIDs. The database rechecks eligibility before signaling each target. |
 | Unknown tool, invalid arguments, or target outside the demo | `block` | Return an error before running the action. |
 
-Only an explicit `y` at the terminal approves an `ask` action. The client sends an expiring, single-use confirmation for the exact arguments through private MCP metadata. The [PostgreSQL permissions](demo_app/db/session_permissions.sql) give the read login access to session information and the maintenance login access to the restricted termination function. The maintenance login has neither superuser nor general backend-signaling privileges. The database requires a requested PID to be a `catalog_api` client backend in the demo database, in the exact `idle` state for at least ten seconds. The function uses a fixed search path and revokes public execution.
+An `ask` action requires an explicit `y` at the terminal or an approval in the operator dashboard. The client sends an expiring, single-use confirmation for the exact arguments through private MCP metadata. The [PostgreSQL permissions](demo_app/db/session_permissions.sql) give the read login access to session information and the maintenance login access to the restricted termination function. The maintenance login has neither superuser nor general backend-signaling privileges. The database requires a requested PID to be a `catalog_api` client backend in the demo database, in the exact `idle` state for at least ten seconds. The function uses a fixed search path and revokes public execution.
 
 **Remaining PostgreSQL concurrency limitation.** PostgreSQL checks session state immediately before sending the termination signal. The check and signal are separate operations, so a qualifying backend can become active in that interval.
 
@@ -63,3 +63,33 @@ python faults/check.py
 ```
 
 `.\.venv\Scripts\python.exe -m agent.loop` uses Gemini for an unhealthy demo when `GEMINI_API_KEY` and `GEMINI_MODEL` are configured. The scripted tests inject their adapter explicitly and need no Gemini credentials.
+### Run the incident dashboard
+
+Set `OPSPILOT_API_TOKEN` to the same locally generated bearer token in both the API and Next.js terminals. Keep it in the terminal environment. The Next.js route handler sends it to the loopback API, so browser requests never carry the bearer token.
+
+Start the healthy demo and the state database, then run the operator API in a dedicated PowerShell terminal. The API defaults to scripted rehearsal.
+
+```powershell
+$env:OPSPILOT_PORT = '18080'
+docker compose -f demo_app/compose.yaml up -d --wait
+.\.venv\Scripts\python.exe -m agent.mcp_server --prepare-state
+.\.venv\Scripts\python.exe -m agent.api
+```
+
+```powershell
+Set-Location dashboard
+$env:NEXT_TELEMETRY_DISABLED = '1'
+npm ci
+npm run dev
+```
+
+Open <http://127.0.0.1:3000>, select **Break it**, and watch the timeline. An approval shows the exact tool and arguments. Each new rehearsal resets the previous one from that API process. If you stop the API while the demo is broken, reset the previous scenario before restarting it.
+
+With the demo and state database running, stop any dashboard test servers and run the scripted browser test from `dashboard/`. Change `OPSPILOT_PORT` if your demo uses a different port. The browser test uses separate loopback ports and an ephemeral test token.
+
+```powershell
+npm exec -- playwright install chromium
+npm run build
+npm test
+```
+To use an installed Edge browser, set `$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'` and skip installing Playwright Chromium.
