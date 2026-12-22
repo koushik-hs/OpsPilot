@@ -4,13 +4,16 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from agent import loop, policy, verify
 from agent.mcp_client import connect_tools
 from agent.mcp_server import compose
 from evals.catalog import scenarios
+from faults import run as fixture_runner
 from tests import NoGeminiTestCase, OfflineTestCase
 
 
@@ -37,6 +40,19 @@ class ScenarioCatalogTests(OfflineTestCase):
                         args = {"pids": [123]}
                     self.assertIn(fix["tool"], policy.ACTION_TOOLS)
                     self.assertNotEqual(policy.decide(fix["tool"], args), policy.BLOCK)
+
+    def test_proxy_reload_waits_past_a_response_from_the_previous_generation(self):
+        probe = Mock(side_effect=[True, False, True, True, True, True])
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory) / "nginx.conf"
+            runtime.write_bytes(b"previous config")
+            with patch.object(fixture_runner, "RUNTIME_CONFIG", runtime), \
+                    patch.object(fixture_runner, "reload_proxy") as reload, \
+                    patch.object(fixture_runner.time, "sleep"):
+                fixture_runner.apply_proxy_config(b"new config", probe)
+            self.assertEqual(runtime.read_bytes(), b"new config")
+        reload.assert_called_once_with()
+        self.assertEqual(probe.call_count, 6)
 
 
 @unittest.skipUnless(os.environ.get("OPSPILOT_SCENARIO_TESTS") == "1", "requires the isolated demo in Docker")

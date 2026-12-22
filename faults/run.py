@@ -112,12 +112,22 @@ def configure_proxy(broken):
 def apply_proxy_config(desired, is_ready):
     present = RUNTIME_CONFIG.exists()
     previous = RUNTIME_CONFIG.read_bytes() if present else GOOD_CONFIG.read_bytes()
+    consecutive = 0
+
+    def settled():
+        nonlocal consecutive
+        # During a graceful reload, consecutive requests can reach different workers.
+        consecutive = consecutive + 1 if is_ready() else 0
+        return consecutive >= 4
+
+    message = "The proxy did not settle into the updated config"
     if present and previous == desired and is_ready():
+        wait_until(settled, 12, message)
         return
     write_runtime_config(desired)
     try:
         reload_proxy()
-        wait_until(is_ready, 12, "The proxy did not serve the updated config")
+        wait_until(settled, 12, message)
     except (OSError, RuntimeError, subprocess.TimeoutExpired):
         write_runtime_config(previous)
         reload_proxy()

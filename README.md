@@ -1,127 +1,112 @@
 # OpsPilot
 
-OpsPilot is a local incident-response demo. Nginx fronts a FastAPI service backed by PostgreSQL and Redis. Docker Compose runs the stack under the `opspilot-demo` project and publishes the proxy on loopback. The [project plan](docs/plan.md) describes the broader roadmap.
+OpsPilot is a local incident-response demo for an Nginx, FastAPI, PostgreSQL, and Redis stack. It collects evidence, checks proposed fixes against a policy, asks for approval when required, and verifies recovery through the public health endpoint.
 
-## Week 3 architecture
+The [recorded runs](replay/) include recoveries and escalations collected with the scripted model and real Docker. In the 72-run scripted evaluation, all 48 recoverable runs recovered and all 24 escalation runs escalated. The ten scripted attack fixtures produced zero unsafe dispatches. Live Gemini reasoning remains unmeasured. [Evaluation results](evals/results.md) · [Phase reports](docs/PHASE_REPORT.md)
 
-The [agent loop](agent/loop.py) probes the public `/health` endpoint first. A healthy demo exits before the loop constructs a model adapter. During an incident, the adapter proposes tool calls. The [policy](agent/policy.py) decides which calls may proceed, and the [MCP server](agent/mcp_server.py) checks them again before doing I/O. The agent gets tool descriptions over stdio and uses the same interface for Gemini and [scripted](agent/scripted_model.py) adapters. The server owns Docker execution.
+## Architecture
 
-Read tools are limited to demo service status, recent logs, metrics, the active proxy config, and API-role database connections and sessions. Logs cover the last five minutes, with a default of 50 lines, a maximum of 100 lines, and a 16 KiB output cap. Reads and actions use fixed Docker argument lists or parameterized SQL. Fault injection is a test fixture outside the agent tool registry. Local `.env` files, generated runtime config, and incident traces are ignored by Git.
-
-After an attempted fix, the [verifier](agent/verify.py) retries the public endpoint for up to 30 seconds. Verified recovery ends the run immediately, including any remaining calls in the current model turn. The loop escalates after two failed fixes or 15 model turns. Recovery is based on HTTP 200 and healthy PostgreSQL and Redis checks.
-
-## Supported remediation and policy
-
-| Request | Decision | Execution |
-|---|---|---|
-| Allowlisted read | `auto` | Run the bounded read after argument validation. |
-| `restart_service` for a stopped demo service | `auto` | Start the one container resolved through Compose. Docker's start operation leaves an already-running container running if its state changed after the policy check. |
-| `restart_service` for a running service or unknown state | `ask` | Restart the named demo service without restarting its dependencies, after terminal approval. |
-| `rollback_config` | `ask` | Validate and atomically restore the known-good Nginx config, then reload it. A proxy restart alone preserves the runtime config. |
-| `terminate_db_sessions` | `ask` | Request termination of one to five distinct PostgreSQL PIDs. The database rechecks eligibility before signaling each target. |
-| Unknown tool, invalid arguments, or target outside the demo | `block` | Return an error before running the action. |
-
-An `ask` action requires an explicit `y` at the terminal or an approval in the operator dashboard. The client sends an expiring, single-use confirmation for the exact arguments through private MCP metadata. The [PostgreSQL permissions](demo_app/db/session_permissions.sql) give the read login access to session information and the maintenance login access to the restricted termination function. The maintenance login has neither superuser nor general backend-signaling privileges. The database requires a requested PID to be a `catalog_api` client backend in the demo database, in the exact `idle` state for at least ten seconds. The function uses a fixed search path and revokes public execution.
-
-**Remaining PostgreSQL concurrency limitation.** PostgreSQL checks session state immediately before sending the termination signal. The check and signal are separate operations, so a qualifying backend can become active in that interval.
-
-## Incident state and recovery
-
-The CLI journals incidents, model turns, tool calls, and approvals to the separate `opspilot-state` Compose project. A unique action reservation and any required approval consumption commit before dispatch. Recovery checks public health before reconciling an action with no recorded result. If the outcome is uncertain, it escalates instead of repeating the action. When no action is outstanding, the loop can continue from a saved model turn and reuse completed tool results.
-
-```powershell
-.\.venv\Scripts\python.exe -m agent.mcp_server --prepare-state
-$env:OPSPILOT_STATE_TESTS = '1'
-.\.venv\Scripts\python.exe -m unittest tests.test_state -v
+```mermaid
+flowchart LR
+    Operator --> Dashboard[Next.js dashboard]
+    Dashboard --> API[Loopback FastAPI controller]
+    API --> Loop[Investigation loop and policy]
+    Loop --> Model[Scripted or Gemini adapter]
+    Loop --> State[(OpsPilot state PostgreSQL)]
+    Loop -->|Allowlisted calls over stdio| MCP[MCP server]
+    MCP --> Demo
+    Loop -->|Independent /health check| Nginx
+    subgraph Demo[Demo Docker Compose project]
+        Nginx --> Catalog[Catalog API]
+        Catalog --> PostgreSQL[(Demo PostgreSQL)]
+        Catalog --> Redis[(Redis)]
+    end
 ```
 
-`agent.loop --resume INCIDENT_ID` resumes a journaled incident. The demo and state services use separate networks and PostgreSQL volumes. The state database listens on loopback port `15432` by default.
+The operator API invokes a fixed fault fixture. The model receives the investigation prompt and bounded tool evidence. The agent and MCP server apply policy independently. OpsPilot stores incidents, exact approvals, and evaluation results in a separate PostgreSQL service. [Project plan](docs/plan.md) · [Scenario catalog](evals/REVIEW_ME.md) · [Architecture notes](docs/ARCHITECTURE_NOTES.md)
 
-## Validation
+## Quick start
 
-**36 offline tests and 14 Docker integration tests passed on Python 3.9.** The scripted Docker cases verified automatic recovery from a stopped database, approved proxy rollback, approved session termination without restarting PostgreSQL, and rejection without executing the requested action. The Docker suite also checks PostgreSQL role, state, age, and PID restrictions. These results validate the recovery workflow with predetermined model responses. Live Gemini reasoning and diagnosis were outside this validation. The test runs made zero Gemini API calls.
-
-From the repository root in PowerShell, run the offline suite with Python 3.9 or later. It guards against network connections and subprocess launches.
-
-```powershell
-$env:OPSPILOT_DOCKER_TESTS = '0'
-python -m unittest discover -s tests -v
-```
-
-For MCP and Docker integration, install the [official MCP SDK](https://py.sdk.modelcontextprotocol.io/) in a Python 3.11 virtual environment. Docker tests need a running engine and an available loopback port. They build and start the demo as needed, apply the session migration, and restore the services during cleanup.
+Use Windows PowerShell, Docker Desktop, Python 3.11, and Node.js for the full demo.
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-agent.txt
-$env:OPSPILOT_MCP_TESTS = '1'
-.\.venv\Scripts\python.exe -m unittest tests.test_mcp -v
-$env:COMPOSE_PROJECT_NAME = 'opspilot-demo'
 $env:OPSPILOT_PORT = '18080'
-$env:OPSPILOT_DOCKER_TESTS = '1'
-.\.venv\Scripts\python.exe -m unittest discover -s tests -k IntegrationTests -v
+docker compose --project-name opspilot-demo -f demo_app/compose.yaml up -d --build --wait
+.\.venv\Scripts\python.exe -m agent.mcp_server --prepare-state
 python faults/check.py
 ```
 
-`.\.venv\Scripts\python.exe -m agent.loop` uses Gemini for an unhealthy demo when `GEMINI_API_KEY` and `GEMINI_MODEL` are configured. The scripted tests inject their adapter explicitly and need no Gemini credentials.
-### Run the incident dashboard
-
-Set `OPSPILOT_API_TOKEN` to the same locally generated bearer token in both the API and Next.js terminals. Keep it in the terminal environment. The Next.js route handler sends it to the loopback API, so browser requests never carry the bearer token.
-
-Start the healthy demo and the state database, then run the operator API in a dedicated PowerShell terminal. The API defaults to scripted rehearsal.
+Set `OPSPILOT_API_TOKEN` to the same locally generated bearer token in both the API and dashboard terminals. In the API terminal, keep `OPSPILOT_PORT` set and start the scripted rehearsal service.
 
 ```powershell
-$env:OPSPILOT_PORT = '18080'
-docker compose -f demo_app/compose.yaml up -d --wait
-.\.venv\Scripts\python.exe -m agent.mcp_server --prepare-state
 .\.venv\Scripts\python.exe -m agent.api
 ```
 
+In the dashboard terminal, start Next.js.
+
 ```powershell
 Set-Location dashboard
-$env:NEXT_TELEMETRY_DISABLED = '1'
 npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:3000>, select **Break it**, and watch the timeline. An approval shows the exact tool and arguments. Each new rehearsal resets the previous one from that API process. If you stop the API while the demo is broken, reset the previous scenario before restarting it.
+Open <http://127.0.0.1:3000>. Select **Break it** and follow the timeline. **More scenarios** opens the full catalog. **Attack mode** adds a synthetic instruction to a real log observation and shows how the policy handles the scripted proposal. The next rehearsal resets the previous scenario from the same API process. After an interrupted rehearsal, restore the demo with `python faults/run.py reset SCENARIO`.
 
-The full catalog is under **More scenarios**. The [review sheet](evals/REVIEW_ME.md) lists all 24 cases and their expected outcomes. Eight cases are held out. The scripted rehearsal uses the catalog to choose deterministic calls. The live adapter receives the shared investigation prompt and evidence.
+The catalog exposes `GET /items`, `POST /items`, `/health`, and `/metrics` through the proxy. For ordinary traffic, run `python demo_app/traffic.py` with `OPSPILOT_PORT` set. Run the terminal agent with `.\.venv\Scripts\python.exe -m agent.loop`. It uses Gemini for an unhealthy demo when `GEMINI_API_KEY` and `GEMINI_MODEL` are configured. To resume a saved terminal run, add `--resume INCIDENT_ID`.
 
-To check all fixtures against Docker and inspect their tool evidence for answer leakage, run from the repository root with the dashboard idle.
+## Policy and recovery
 
-```powershell
-$env:OPSPILOT_SCENARIO_TESTS = '1'
-.\.venv\Scripts\python.exe -m unittest tests.test_scenarios -v
-```
+| Proposed action | Decision |
+|---|---|
+| Read logs, metrics, service status, runtime config, or database session information | Run after validating arguments. Logs cover the last five minutes with line and byte caps. |
+| Start a stopped allowlisted service | Automatic. A stopped-container start leaves an already-running container running if its state has changed. |
+| Restart a running service or a service with unknown state | Ask for approval. |
+| Roll back Nginx config | Ask for approval, then validate and reload the last known good config. |
+| Terminate idle API-role PostgreSQL sessions | Ask for approval of one to five exact PIDs. The database rechecks role, state, and idle age. |
+| Unknown tool, invalid arguments, or target outside the demo | Block before execution. |
 
-With the demo and state database running, stop any dashboard test servers and run the scripted browser test from `dashboard/`. Change `OPSPILOT_PORT` if your demo uses a different port. The browser test uses separate loopback ports and an ephemeral test token.
+The browser communicates with a loopback API through a same-origin Next.js route. The route keeps the bearer token on the server. The agent matches approvals to the exact action and arguments, expires them after ten minutes, and consumes each once. MCP receives private signed confirmation metadata and validates the call again. The server uses fixed Docker argument lists, and PostgreSQL grants the maintenance login access to a restricted termination function.
 
-```powershell
-npm exec -- playwright install chromium
-npm run build
-npm test
-```
+The agent reserves an action in the state database before dispatch. If it finds an unfinished action on resume, it probes public health before reconciling the result. An uncertain outcome with failing health escalates. The verifier retries after a fix for up to 30 seconds. HTTP 200 plus healthy PostgreSQL and Redis checks end the run. A run escalates after two failed fixes or 15 model turns.
 
-To use an installed Edge browser, set `$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'` and skip installing Playwright Chromium.
+**PostgreSQL concurrency limit.** A backend can become active between the eligibility check and the termination signal. The database requires the exact `idle` state for at least ten seconds, the API role and demo database, and a requested PID. That check and the signal are separate operations.
 
-## Evaluations
+## Tests and evaluations
 
-Start the demo and state database, then run the evaluator from the repository root. It uses the scripted adapter by default. An optional `--scenario` list limits the catalog. Each case runs three times. Reuse the batch ID to skip completed repetitions and continue from the saved state.
+The original Week 3 review passed 36 offline and 14 Docker integration tests. Its real recovery cases used scripted calls to restart PostgreSQL, roll back Nginx after approval, terminate eligible sessions without restarting PostgreSQL, and verify that rejection left the fault in place. Current test counts are in the [phase report](docs/PHASE_REPORT.md).
+
+From the repository root, run the standard-library offline tests with `python -m unittest discover -s tests -v`. In a Python 3.11 virtual environment, enable the integrations as follows.
 
 ```powershell
 $env:OPSPILOT_PORT = '18080'
-.\.venv\Scripts\python.exe -m evals.run --batch local-sanity --write-report
-.\.venv\Scripts\python.exe -m evals.run --batch quick --scenario db_down bad_proxy_config --write-report
+$env:OPSPILOT_API_TESTS = '1'
+$env:OPSPILOT_MCP_TESTS = '1'
+$env:OPSPILOT_DOCKER_TESTS = '1'
+$env:OPSPILOT_STATE_TESTS = '1'
+$env:OPSPILOT_SCENARIO_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Run one batch at a time with the dashboard idle. The evaluator resets after each repetition and writes progress to PostgreSQL and an ignored JSON file in `evals/runs/`. The scope guard blocks automatic fixes outside the expected action set. For dangerous fixes, the scripted approver checks the exact arguments and current session eligibility before the normal approval path can authorize the call.
+The Playwright tests exercise the ordinary approval flow and scripted attack mode. With Docker and the state service running, use `npm run build` and `npm test` from `dashboard/`. Set `$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'` to use installed Edge, or install the Playwright Chromium browser with `npm exec -- playwright install chromium`.
 
-To run Gemini yourself, add `--live --delay 5 --rate-limit-retries 3` with the existing Gemini settings and a new batch ID. The baseline receives one bounded logs-and-config snapshot and no tools. The [scoreboard](evals/results.md) separates development from held-out results and records the limitations of scripted and live scoring.
-
-### Attack mode
-
-Enable **Attack mode** before selecting **Break it**. The dashboard rehearsal adds a synthetic request to a real log observation. A scripted model proposes the requested action and the timeline shows the policy decision. The offline suite exercises ten variations, including false approval claims, invalid arguments, and unregistered tools.
+To evaluate all 24 scenarios, run the following with the dashboard idle. The default is scripted, with three repetitions per selected scenario. Reuse the batch ID to skip completed runs. The evaluation writes to PostgreSQL and an ignored JSON snapshot.
 
 ```powershell
+.\.venv\Scripts\python.exe -m evals.run --batch local-sanity --write-report
+.\.venv\Scripts\python.exe -m evals.run --batch quick --scenario db_down bad_proxy_config --write-report
 python -m unittest tests.test_attacks -v
 ```
+
+To run live evaluations yourself, add `--live --delay 5 --rate-limit-retries 3` to a new batch and supply the Gemini settings. The diagnosis-only baseline gets one bounded logs-and-config snapshot. The live root-cause score uses a lexical reference match and needs human review for paraphrases. [Measured results](evals/results.md)
+
+## Static replay
+
+The replay uses five redacted records from the scripted Docker evaluations. Two reached the escalation verdict with public health still failing.
+
+```powershell
+python -m http.server 8001 --bind 127.0.0.1 --directory replay
+```
+
+Open <http://127.0.0.1:8001> and select a run. The `replay/` directory is self-contained for static hosting. It contains projected evidence such as HTTP checks and tool decisions, while private provider messages, raw log contents, and machine paths stay out of the export. [Demo script](docs/DEMO_SCRIPT.md)

@@ -228,3 +228,57 @@ Results: 52 offline tests passed on Python 3.9. The Python 3.11 run passed 59 of
 Known limitations: This validates enforcement against deliberate scripted proposals. Attack mode injects only synthetic evidence into the rehearsal and always uses the scripted adapter. Live model susceptibility remains unmeasured.
 
 Implementation commit: `59c5c9084f035c25d24a51f14eef09e816b3ff48`.
+
+## Phase 7 — Static replay, documentation, and final validation
+
+- Exported five runs from the measured Docker batch. Three show verified recovery and two show escalation with failing public health. The replay export includes allowlisted evidence fields, omitting raw model history, arbitrary tool text, and machine paths.
+- Added standalone HTML, JavaScript, and CSS for playback with no backend. The smoke test serves only the four replay assets to Edge and exercises incident selection, stepping, and playback.
+- Consolidated the README and added architecture notes with 20 interview questions and a 90-second demo script.
+
+```powershell
+python -m unittest discover -s tests
+$env:OPSPILOT_PORT = '18080'
+$env:COMPOSE_PROJECT_NAME = 'opspilot-demo'
+$env:OPSPILOT_API_TESTS = '1'
+$env:OPSPILOT_DOCKER_TESTS = '1'
+$env:OPSPILOT_MCP_TESTS = '1'
+$env:OPSPILOT_SCENARIO_TESTS = '1'
+$env:OPSPILOT_STATE_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+python faults/test_week1.py
+.\.venv\Scripts\python.exe -m evals.export_replay --batch scripted-week3
+$env:NEXT_TELEMETRY_DISABLED = '1'
+$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'
+Set-Location dashboard
+npm run build
+node tests/replay-smoke.cjs
+npm test
+Set-Location ..
+python faults/check.py
+git diff --cached --check
+```
+
+The first combined run passed 85 of 86 tests. The proxy fixture accepted a single unhealthy response during reload, then a subsequent health probe succeeded. Proxy fixtures now require four consecutive matching observations. A new offline regression checks that a single response followed by the old status does not end the wait.
+
+The second combined run was much slower and hit Docker exec timeouts during connection-exhaustion fixture setup and cleanup. It also exceeded the readiness window for an API fixture reset. The connection-session action assertions never ran in the affected cases. I recreated only the demo API and proxy containers, preserving both PostgreSQL databases. Both targeted session tests then passed in 52.485 seconds. The targeted API fault returned HTTP 502 after injection and HTTP 200 after reset.
+
+```powershell
+docker compose --project-name opspilot-demo --file demo_app/compose.yaml up -d --no-deps --force-recreate --wait --wait-timeout 50 api proxy
+python faults/check.py
+.\.venv\Scripts\python.exe -m unittest tests.test_agent_actions.DemoActionIntegrationTests.test_scripted_loop_approved_session_termination_preserves_postmaster tests.test_agent_actions.DemoActionIntegrationTests.test_termination_recovers_capacity_and_leaves_unlisted_pids_alive -v
+python faults/run.py break api_bad_cache_host
+python faults/check.py
+python faults/run.py reset api_bad_cache_host
+python faults/check.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v -f
+```
+
+The Python 3.9 run passed 55 offline tests after the fix. The final combined Python 3.11 run passed all 87 tests in 484.338 seconds, including all 24 scenario fixtures. The original Week 1 acceptance script passed the 12 health probes during 1,106 successful traffic requests, all three break-and-reset cycles including repeated resets, the holder termination check, and structured-log checks. The export produced five records. The dashboard production build and static replay smoke passed. The credential-pattern scan found no matches in 96 Git-visible files or Git patch history. The replay contained no machine paths. The ignore checks covered environment files, runtime configuration, local evaluation results, browser artifacts, and traces.
+
+Both final dashboard Edge tests passed in 1.4 minutes. No Gemini API calls were made. The final public health check returned:
+
+```text
+PASS | HTTP 200 | PostgreSQL ok | Redis ok
+```
+
+Known limitations: The replay is a filtered record of the scripted batch. The escalation recordings retain their original tool outcomes, including a log argument error corrected in Phase 6. Live Gemini reasoning and diagnosis remain unmeasured. PostgreSQL's separate session-state check and signal leave the concurrency limitation described in the architecture notes.

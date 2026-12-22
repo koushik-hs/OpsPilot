@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OpsPilot | Incident replay</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="brand"><span aria-hidden="true">⌁</span> OpsPilot</span>
+    </header>
+    <main>
+      <h1>Incident replay</h1>
+      <p id="source">Loading recorded runs.</p>
+      <div class="workspace">
+        <nav aria-label="Recorded incidents">
+          <h2>Recorded incidents</h2>
+          <ul id="runs"></ul>
+        </nav>
+        <section id="player" aria-labelledby="run-title" hidden>
+          <div class="heading">
+            <h2 id="run-title"></h2>
+            <span id="outcome" class="outcome"></span>
+          </div>
+          <div class="transport">
+            <button id="back" type="button">Back</button>
+            <button id="play" type="button">Play</button>
+            <button id="next" type="button">Next</button>
+            <span id="position"></span>
+          </div>
+          <progress id="progress" aria-label="Replay progress" value="1" max="1"></progress>
+          <article class="event" aria-live="polite">
+            <h3 id="event-title"></h3>
+            <p id="event-summary"></p>
+            <dl id="details"></dl>
+          </article>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
