@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Optional
@@ -15,6 +16,7 @@ from typing import Optional
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "demo_app"
 _COMPOSE = ("docker", "compose", "--project-name", "opspilot-demo", "--file", str(DEMO / "compose.yaml"))
+_STATE_COMPOSE = ("docker", "compose", "--project-name", "opspilot-state", "--file", str(ROOT / "state" / "compose.yaml"))
 APPROVAL_ENV = "OPSPILOT_MCP_APPROVAL_KEY"
 APPROVAL_FIELD = "opspilot/approval"
 
@@ -29,6 +31,13 @@ def start_container(container_id: bytes) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["docker", "container", "start", container_id.decode("ascii")],
         cwd=ROOT, capture_output=True, timeout=20,
+    )
+
+
+def prepare_state() -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [*_STATE_COMPOSE, "up", "-d", "--wait", "--wait-timeout", "60"],
+        cwd=ROOT, capture_output=True, timeout=90,
     )
 
 
@@ -134,4 +143,10 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--prepare-state"]:
+        prepared = prepare_state()
+        print((prepared.stderr or prepared.stdout).decode(errors="replace"), end="")
+        raise SystemExit(prepared.returncode)
+    if sys.argv[1:]:
+        raise SystemExit("Unknown server option")
     asyncio.run(main())

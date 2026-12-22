@@ -1,0 +1,22 @@
+name: opspilot-state
+
+services:
+  state-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: state-bootstrap-local
+      POSTGRES_DB: opspilot_state
+    ports:
+      - "127.0.0.1:${OPSPILOT_STATE_PORT:-15432}:5432"
+    volumes:
+      - state-data:/var/lib/postgresql/data
+      - ./migrations/001_state.sql:/docker-entrypoint-initdb.d/001_state.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "opspilot_state"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  state-data:

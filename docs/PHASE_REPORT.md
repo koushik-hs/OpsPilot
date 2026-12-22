@@ -69,3 +69,30 @@ Results: 38 offline tests passed under Python 3.9, and 41 tests including real s
 Known limitations: the MCP approval replay cache is per stdio session. Durable incident state and approval use are Phase 2.
 
 Implementation commit: `ff086ce695e1d7a2f8f25f5c1cbfd6118a06658e`.
+
+## Phase 2 — State store and crash recovery
+
+- Added the isolated `opspilot-state` project and a PostgreSQL migration for incidents, steps, tool calls, approvals, and evaluation rows. The runtime login has data access without database-admin privileges.
+- The CLI journals model turns and stores each action reservation before dispatch. Approval use and unique action reservation commit together. On resume, an unfinished action calls public health first. Uncertain outcomes escalate without replay.
+- Recovery tests simulate a crash immediately before dispatch, during the action, and after the action returns but before its result is saved. A separate test resumes from a saved model turn.
+
+```powershell
+python -m unittest discover -s tests
+..venvScriptspython.exe -m agent.mcp_server --prepare-state
+$env:OPSPILOT_STATE_TESTS = '1'
+..venvScriptspython.exe -m unittest tests.test_state -v
+$env:OPSPILOT_PORT = '18080'
+$env:COMPOSE_PROJECT_NAME = 'opspilot-demo'
+$env:OPSPILOT_MCP_TESTS = '1'
+$env:OPSPILOT_DOCKER_TESTS = '1'
+..venvScriptspython.exe -m unittest discover -s tests -v
+python faults/run.py reset db_down
+python faults/run.py reset bad_proxy_config
+python faults/run.py reset db_connections_exhausted
+python faults/check.py
+git diff --check
+```
+
+Results: 38 offline tests passed on Python 3.9.1, with 23 opt-in tests skipped. The six state tests passed on their own. The combined Python 3.11 run passed all 61 tests in 200.505 seconds. Cleanup restored HTTP 200 with PostgreSQL and Redis healthy. No Gemini API calls were made.
+
+Known limitations: The state database listens on loopback and uses local development credentials. A healthy public probe can reconcile interrupted work. An action with an uncertain outcome and an unhealthy probe escalates for human review. External side effects cannot participate in the state database transaction.

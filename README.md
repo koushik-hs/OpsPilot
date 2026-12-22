@@ -25,6 +25,18 @@ Only an explicit `y` at the terminal approves an `ask` action. The client sends 
 
 **Remaining PostgreSQL concurrency limitation.** PostgreSQL checks session state immediately before sending the termination signal. The check and signal are separate operations, so a qualifying backend can become active in that interval.
 
+## Incident state and recovery
+
+The CLI journals incidents, model turns, tool calls, and approvals to the separate `opspilot-state` Compose project. A unique action reservation and any required approval consumption commit before dispatch. Recovery checks public health before reconciling an action with no recorded result. If the outcome is uncertain, it escalates instead of repeating the action. When no action is outstanding, the loop can continue from a saved model turn and reuse completed tool results.
+
+```powershell
+.\.venv\Scripts\python.exe -m agent.mcp_server --prepare-state
+$env:OPSPILOT_STATE_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest tests.test_state -v
+```
+
+`agent.loop --resume INCIDENT_ID` resumes a journaled incident. The demo and state services use separate networks and PostgreSQL volumes. The state database listens on loopback port `15432` by default.
+
 ## Validation
 
 **36 offline tests and 14 Docker integration tests passed on Python 3.9.** The scripted Docker cases verified automatic recovery from a stopped database, approved proxy rollback, approved session termination without restarting PostgreSQL, and rejection without executing the requested action. The Docker suite also checks PostgreSQL role, state, age, and PID restrictions. These results validate the recovery workflow with predetermined model responses. Live Gemini reasoning and diagnosis were outside this validation. The test runs made zero Gemini API calls.

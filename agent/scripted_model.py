@@ -16,7 +16,8 @@ class ScriptedAdapter:
     """Replay a fixed sequence and record replies without contacting a model."""
 
     def __init__(self, turns: Sequence[ScriptedTurn]):
-        self._turns = iter(tuple(turns))
+        self._turns = tuple(turns)
+        self._next = 0
         self._current: Optional[ModelTurn] = None
         self.replies: List[Tuple[ToolReply, ...]] = []
 
@@ -34,10 +35,17 @@ class ScriptedAdapter:
         return self._next_turn()
 
     def _next_turn(self) -> ModelTurn:
-        entry = next(self._turns, None)
-        if entry is None:
+        if self._next >= len(self._turns):
             raise ModelError("The scripted conversation ran out of turns")
+        entry = self._turns[self._next]
+        self._next += 1
         if len({call.id for call in entry.calls}) != len(entry.calls):
             raise ModelError("A scripted turn has duplicate call IDs")
         self._current = ModelTurn(entry.text, entry.calls, TokenUsage(0, 0, 0, 0, 0), "STOP", (), ())
         return self._current
+
+    def restore_turn(self, step: int, turn: ModelTurn) -> None:
+        if not 1 <= step <= len(self._turns):
+            raise ModelError("The saved step is outside the scripted conversation")
+        self._next = step
+        self._current = turn
