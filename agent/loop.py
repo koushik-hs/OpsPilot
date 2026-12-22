@@ -2,8 +2,9 @@
 
 import json
 import time
+from copy import deepcopy
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from agent import actions, policy, verify
 from agent.model import GeminiAdapter, ModelAdapter, ToolReply
@@ -17,6 +18,7 @@ PROMPT = (
 )
 MAX_STEPS = 15
 MAX_FAILED_FIXES = 2
+Approver = Callable[[str, dict], bool]
 ACTIONS = {
     "restart_service": actions.restart_service,
     "rollback_config": actions.rollback_config,
@@ -67,7 +69,14 @@ def service_state(name):
         return None  # unknown state means the policy will ask you
 
 
-def run_action(call):
+def terminal_approval(name: str, args: dict) -> bool:
+    try:
+        return input(f"Run {name} {args}? [y/N] ").strip().lower() == "y"
+    except EOFError:
+        return False
+
+
+def run_action(call, approve: Approver):
     """Apply the policy, get approval if needed, run, then verify."""
     args = call.arguments
     decision = policy.decide(call.name, args)
@@ -78,14 +87,9 @@ def run_action(call):
         print("policy: block")
         return policy.BLOCK, refused("Blocked by policy")
     print(f"policy: {decision}")
-    if decision == policy.ASK:
-        try:
-            answer = input(f"Run {call.name} {args}? [y/N] ")
-        except EOFError:
-            answer = ""
-        if answer.strip().lower() != "y":
-            print("Action rejected")
-            return "rejected", refused("The human rejected this action")
+    if decision == policy.ASK and approve(call.name, deepcopy(args)) is not True:
+        print("Action rejected")
+        return "rejected", refused("The human rejected this action")
 
     if call.name == "restart_service" and decision == policy.AUTO:
         result = ACTIONS[call.name](**args, start_only=True)
@@ -96,7 +100,9 @@ def run_action(call):
     return decision, {"action": result, "health_after": health}
 
 
-def main(adapter: Optional[ModelAdapter] = None, *, trace_dir: Path = Path("traces")) -> None:
+def main(
+    adapter: Optional[ModelAdapter] = None, *, approve: Approver = terminal_approval, trace_dir: Path = Path("traces"),
+) -> None:
     trace = []
     trace_dir.mkdir(parents=True, exist_ok=True)
     trace_file = trace_dir / f"run-{time.time_ns()}.json"
@@ -135,7 +141,7 @@ def main(adapter: Optional[ModelAdapter] = None, *, trace_dir: Path = Path("trac
             if call.name in policy.READ_TOOLS:
                 decision, result = run_read(call.name, call.arguments)
             else:
-                decision, result = run_action(call)
+                decision, result = run_action(call, approve)
             replies.append(ToolReply(call.id, result))
             record({"tool": call.name, "arguments": call.arguments,
                     "decision": decision, "result": result})

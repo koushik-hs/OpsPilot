@@ -85,12 +85,12 @@ class ToolValidationTests(OfflineTestCase):
 class DemoToolsIntegrationTests(NoGeminiTestCase):
     @classmethod
     def setUpClass(cls):
-        started = run(
-            "docker", "compose", "--file", "demo_app/compose.yaml", "up", "-d", "--build", "--wait",
+        started = tools._compose(
+            "up", "-d", "--build", "--wait",
             "--wait-timeout", "60", timeout=600,
         )
         if started.returncode:
-            raise RuntimeError(started.stderr or started.stdout)
+            raise RuntimeError((started.stderr or started.stdout).decode(errors="replace"))
         cls.wait_for_health()
 
     @staticmethod

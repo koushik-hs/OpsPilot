@@ -6,10 +6,11 @@ import os
 import re
 import subprocess
 from http.client import HTTPException
-from pathlib import Path
 from typing import Literal, Mapping, Optional, TypedDict
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
+
+from .mcp_server import DEMO as _DEMO, compose as _compose
 
 
 DemoService = Literal["proxy", "api", "db", "cache"]
@@ -32,10 +33,7 @@ MAX_OUTPUT_BYTES = 16 * 1024
 DEFAULT_LOG_LINES = 50
 MAX_LOG_LINES = 100
 INTERNAL_PORTS = {"proxy": 80, "api": 8000, "db": 5432, "cache": 6379}
-_PROJECT = Path(__file__).resolve().parents[1]
-_DEMO = _PROJECT / "demo_app"
 _ACTIVE_CONFIG = _DEMO / "nginx" / "runtime" / "nginx.conf"
-_COMPOSE = ("docker", "compose", "--project-name", "opspilot-demo", "--file", str(_DEMO / "compose.yaml"))
 _READ_API_METRICS = (
     "import sys\n"
     "from urllib.request import ProxyHandler, build_opener\n"
@@ -74,10 +72,6 @@ def _text_result(field, text, *, tail=False, error=None, truncated=False, **data
 
 def _supported(service: object) -> bool:
     return isinstance(service, str) and service in INTERNAL_PORTS
-
-
-def _compose(*args: str, input: Optional[bytes] = None, timeout: int = 12) -> subprocess.CompletedProcess:
-    return subprocess.run([*_COMPOSE, *args], cwd=_PROJECT, capture_output=True, input=input, timeout=timeout)
 
 
 def service_status(service: Optional[DemoService] = None) -> ToolResult:

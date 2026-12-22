@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Optional, Sequence
 
+from .mcp_server import start_container
 from .tools import DemoService, ToolResult, _ACTIVE_CONFIG, _DEMO, _compose, _result, _supported
 
 
@@ -32,10 +33,7 @@ def restart_service(
             container = listing.stdout.strip()
             if listing.returncode or not re.fullmatch(rb"[0-9a-f]{64}", container):
                 return _result(error="Could not identify one demo service container", service=service)
-            outcome = subprocess.run(
-                ["docker", "container", "start", container.decode("ascii")],
-                cwd=_DEMO.parent, capture_output=True, timeout=20,
-            )
+            outcome = start_container(container)
         else:
             outcome = _compose("restart", "--no-deps", "--timeout", "5", service, timeout=20)
     except _IO_FAILURE:

@@ -193,12 +193,12 @@ def run(*args, timeout=70):
 class DemoActionIntegrationTests(NoGeminiTestCase):
     @classmethod
     def setUpClass(cls):
-        started = run(
-            "docker", "compose", "-f", "demo_app/compose.yaml", "up", "-d", "--build", "--wait",
+        started = tools._compose(
+            "up", "-d", "--build", "--wait",
             "--wait-timeout", "60", timeout=600,
         )
         if started.returncode:
-            raise RuntimeError(started.stderr or started.stdout)
+            raise RuntimeError((started.stderr or started.stdout).decode(errors="replace"))
         migration = tools._compose(
             "exec", "-T", "db", "psql", "-X", "-U", "postgres", "-d", "catalog",
             "-v", "ON_ERROR_STOP=1", "-f", "/docker-entrypoint-initdb.d/02-session-permissions.sql",
@@ -252,14 +252,14 @@ class DemoActionIntegrationTests(NoGeminiTestCase):
 
     def run_script(self, turns, *, approval=None):
         output = io.StringIO()
+        unexpected_prompt = AssertionError("This scripted run must not ask for approval") if approval is None else None
+        approve = Mock(return_value=approval == "y", side_effect=unexpected_prompt)
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(output):
             trace_dir = Path(directory)
-            unexpected_prompt = AssertionError("This scripted run must not ask for approval") if approval is None else None
-            with patch.object(loop, "GeminiAdapter", side_effect=AssertionError("Use the script")), \
-                    patch("builtins.input", return_value=approval, side_effect=unexpected_prompt) as prompt:
-                loop.main(ScriptedAdapter(turns), trace_dir=trace_dir)
+            with patch.object(loop, "GeminiAdapter", side_effect=AssertionError("Use the script")):
+                loop.main(ScriptedAdapter(turns), approve=approve, trace_dir=trace_dir)
             if approval is not None:
-                prompt.assert_called_once()
+                approve.assert_called_once()
             trace_file, = trace_dir.glob("run-*.json")
             trace = json.loads(trace_file.read_text(encoding="utf-8"))
         return output.getvalue(), trace

@@ -30,12 +30,14 @@ class AgentLoopTests(OfflineTestCase):
         self.actions = {name: Mock(return_value=_result()) for name in loop.ACTIONS}
         self.start_patch(patch.object(loop, "ACTIONS", self.actions))
 
-    def run_loop(self, adapter, *health_checks):
+    def run_loop(self, adapter, *health_checks, approve=None):
         self.health.side_effect = health_checks
         output = io.StringIO()
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(output):
             trace_dir = Path(directory)
-            if adapter is None:
+            if approve is not None:
+                loop.main(adapter, approve=approve, trace_dir=trace_dir)
+            elif adapter is None:
                 loop.main(trace_dir=trace_dir)
             else:
                 loop.main(adapter, trace_dir=trace_dir)
@@ -90,6 +92,19 @@ class AgentLoopTests(OfflineTestCase):
         self.actions["terminate_db_sessions"].assert_called_once_with(pids=[41])
         self.assertEqual(trace[-2]["result"]["action"]["data"]["sessions"], [{"pid": 41, "status": "terminated"}])
         self.assertIn("VERIFIED HEALTHY", output)
+
+    def test_injected_approver_cannot_change_the_validated_arguments(self):
+        def approve(name, arguments):
+            self.assertEqual(name, "terminate_db_sessions")
+            self.assertEqual(arguments, {"pids": [41]})
+            arguments["pids"].append(42)
+            return True
+
+        adapter = ScriptedAdapter([turn(("terminate_db_sessions", {"pids": [41]}))])
+        self.run_loop(adapter, UNHEALTHY, HEALTHY, approve=approve)
+
+        self.approval.assert_not_called()
+        self.actions["terminate_db_sessions"].assert_called_once_with(pids=[41])
 
     def test_human_rejection_returns_a_tool_error_without_running_the_action(self):
         adapter = ScriptedAdapter([turn(("rollback_config", {})), ScriptedTurn(text="Escalate")])
