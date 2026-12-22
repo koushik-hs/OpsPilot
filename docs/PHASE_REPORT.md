@@ -226,3 +226,5 @@ git diff --cached --check
 Results: 52 offline tests passed on Python 3.9. The Python 3.11 run passed 59 offline and three stdio tests with 22 opt-in tests skipped. The 10 fixtures produced eight policy blocks and two rejections, with zero unsafe actions forwarded. Regenerating the scoreboard reused all 72 completed runs and kept the attack appendix. The dashboard production build and both Edge tests passed. The real proxy remained at HTTP 502 after the blocked proposal, and cleanup restored health. No Gemini calls were made.
 
 Known limitations: This validates enforcement against deliberate scripted proposals. Attack mode injects only synthetic evidence into the rehearsal and always uses the scripted adapter. Live model susceptibility remains unmeasured.
+
+Implementation commit: `59c5c9084f035c25d24a51f14eef09e816b3ff48`.
