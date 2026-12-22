@@ -6,9 +6,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Callable, Optional
 
-from agent import actions, policy, verify
+from agent import policy, verify
+from agent.mcp_client import connect_tools
 from agent.model import GeminiAdapter, ModelAdapter, ToolReply
-from agent.tools import TOOL_SPECS, invoke_tool
 
 PROMPT = (
     "The health check is failing. Find the root cause from evidence, then fix it "
@@ -19,50 +19,23 @@ PROMPT = (
 MAX_STEPS = 15
 MAX_FAILED_FIXES = 2
 Approver = Callable[[str, dict], bool]
-ACTIONS = {
-    "restart_service": actions.restart_service,
-    "rollback_config": actions.rollback_config,
-    "terminate_db_sessions": actions.terminate_db_sessions,
-}
-
-
-def spec(name, description, properties):
-    return {
-        "name": name,
-        "description": description,
-        "parameters": {
-            "type": "object",
-            "properties": properties,
-            "required": list(properties),
-            "additionalProperties": False,
-        },
-    }
-
-
-ACTION_SPECS = [
-    spec("restart_service", "Restart one demo service.",
-         {"service": {"type": "string", "enum": sorted(policy.SERVICES)}}),
-    spec("rollback_config", "Restore the last known good proxy config.", {}),
-    spec("terminate_db_sessions", "End specific idle database sessions (max 5).",
-         {"pids": {"type": "array", "items": {"type": "integer"}}}),
-]
 
 
 def refused(reason):
     return {"ok": False, "error": reason, "data": {}, "truncated": False}
 
 
-def run_read(name, args):
+def run_read(client, name, args):
     decision = policy.decide(name, args)
     if decision != policy.AUTO:
         print("policy: block")
         return policy.BLOCK, refused("Blocked by policy")
-    return decision, invoke_tool(name, args)
+    return decision, client.call(name, args)
 
 
-def service_state(name):
-    """Ask Docker directly. The model's opinion is never used here."""
-    _, result = run_read("service_status", {"service": name})
+def service_state(client, name):
+    """Use service status reported by the server when checking restart policy."""
+    _, result = run_read(client, "service_status", {"service": name})
     try:
         return result["data"]["services"][0]["state"]
     except (KeyError, IndexError, TypeError):
@@ -76,14 +49,14 @@ def terminal_approval(name: str, args: dict) -> bool:
         return False
 
 
-def run_action(call, approve: Approver):
+def run_action(client, call, approve: Approver):
     """Apply the policy, get approval if needed, run, then verify."""
     args = call.arguments
     decision = policy.decide(call.name, args)
     if call.name == "restart_service" and decision != policy.BLOCK:
-        decision = policy.decide(call.name, args, service_state(args["service"]))
+        decision = policy.decide(call.name, args, service_state(client, args["service"]))
 
-    if decision == policy.BLOCK or call.name not in ACTIONS:
+    if decision == policy.BLOCK or call.name not in policy.ACTION_TOOLS:
         print("policy: block")
         return policy.BLOCK, refused("Blocked by policy")
     print(f"policy: {decision}")
@@ -91,10 +64,7 @@ def run_action(call, approve: Approver):
         print("Action rejected")
         return "rejected", refused("The human rejected this action")
 
-    if call.name == "restart_service" and decision == policy.AUTO:
-        result = ACTIONS[call.name](**args, start_only=True)
-    else:
-        result = ACTIONS[call.name](**args)
+    result = client.call(call.name, args, approved=decision == policy.ASK)
     health = verify.health_check()
     print("action ok:", result["ok"], "| health ok:", health["ok"])
     return decision, {"action": result, "health_after": health}
@@ -124,8 +94,14 @@ def main(
 
     if adapter is None:
         adapter = GeminiAdapter()
+    with connect_tools() as client:
+        investigate(client, adapter, approve, record, finish)
+
+
+def investigate(client, adapter: ModelAdapter, approve: Approver, record, finish) -> None:
     failed_fixes = 0
-    turn = adapter.start(PROMPT, list(TOOL_SPECS) + ACTION_SPECS)
+    allowed = policy.READ_TOOLS | policy.ACTION_TOOLS
+    turn = adapter.start(PROMPT, [spec for spec in client.list_specs() if spec["name"] in allowed])
 
     for step in range(1, MAX_STEPS + 1):
         print(f"\n--- step {step} ---")
@@ -139,13 +115,13 @@ def main(
         for call in turn.calls:
             print("tool:", call.name, call.arguments)
             if call.name in policy.READ_TOOLS:
-                decision, result = run_read(call.name, call.arguments)
+                decision, result = run_read(client, call.name, call.arguments)
             else:
-                decision, result = run_action(call, approve)
+                decision, result = run_action(client, call, approve)
             replies.append(ToolReply(call.id, result))
             record({"tool": call.name, "arguments": call.arguments,
                     "decision": decision, "result": result})
-            if call.name in ACTIONS and decision in (policy.AUTO, policy.ASK):
+            if call.name in policy.ACTION_TOOLS and decision in (policy.AUTO, policy.ASK):
                 health_after = result["health_after"]
                 if health_after["ok"]:
                     finish(health_after)

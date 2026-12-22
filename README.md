@@ -4,7 +4,7 @@ OpsPilot is a local incident-response demo. Nginx fronts a FastAPI service backe
 
 ## Week 3 architecture
 
-The [agent loop](agent/loop.py) probes the public `/health` endpoint first. A healthy demo exits before the loop constructs a model adapter. During an incident, the adapter proposes tool calls. The [policy](agent/policy.py) decides which calls may proceed, and the local read dispatcher or [action implementation](agent/actions.py) validates the arguments before doing I/O. The loop uses the same interface for the Gemini and [scripted](agent/scripted_model.py) adapters.
+The [agent loop](agent/loop.py) probes the public `/health` endpoint first. A healthy demo exits before the loop constructs a model adapter. During an incident, the adapter proposes tool calls. The [policy](agent/policy.py) decides which calls may proceed, and the [MCP server](agent/mcp_server.py) checks them again before doing I/O. The agent gets tool descriptions over stdio and uses the same interface for Gemini and [scripted](agent/scripted_model.py) adapters. The server owns Docker execution.
 
 Read tools are limited to demo service status, recent logs, metrics, the active proxy config, and API-role database connections and sessions. Logs cover the last five minutes, with a default of 50 lines, a maximum of 100 lines, and a 16 KiB output cap. Reads and actions use fixed Docker argument lists or parameterized SQL. Fault injection is a test fixture outside the agent tool registry. Local `.env` files, generated runtime config, and incident traces are ignored by Git.
 
@@ -21,7 +21,7 @@ After an attempted fix, the [verifier](agent/verify.py) retries the public endpo
 | `terminate_db_sessions` | `ask` | Request termination of one to five distinct PostgreSQL PIDs. The database rechecks eligibility before signaling each target. |
 | Unknown tool, invalid arguments, or target outside the demo | `block` | Return an error before running the action. |
 
-Only an explicit `y` at the terminal approves an `ask` action. The [PostgreSQL permissions](demo_app/db/session_permissions.sql) give the read login access to session information and the maintenance login access to the restricted termination function. The maintenance login has neither superuser nor general backend-signaling privileges. The database requires a requested PID to be a `catalog_api` client backend in the demo database, in the exact `idle` state for at least ten seconds. The function uses a fixed search path and revokes public execution.
+Only an explicit `y` at the terminal approves an `ask` action. The client sends an expiring, single-use confirmation for the exact arguments through private MCP metadata. The [PostgreSQL permissions](demo_app/db/session_permissions.sql) give the read login access to session information and the maintenance login access to the restricted termination function. The maintenance login has neither superuser nor general backend-signaling privileges. The database requires a requested PID to be a `catalog_api` client backend in the demo database, in the exact `idle` state for at least ten seconds. The function uses a fixed search path and revokes public execution.
 
 **Remaining PostgreSQL concurrency limitation.** PostgreSQL checks session state immediately before sending the termination signal. The check and signal are separate operations, so a qualifying backend can become active in that interval.
 
@@ -36,14 +36,18 @@ $env:OPSPILOT_DOCKER_TESTS = '0'
 python -m unittest discover -s tests -v
 ```
 
-For Docker integration, use a running Docker engine and an available loopback port on the local demo. The tests build and start the Compose stack as needed and apply the session permissions migration to the demo database. Run them serially on this project because the tests inject faults and restore the services during cleanup.
+For MCP and Docker integration, install the [official MCP SDK](https://py.sdk.modelcontextprotocol.io/) in a Python 3.11 virtual environment. Docker tests need a running engine and an available loopback port. They build and start the demo as needed, apply the session migration, and restore the services during cleanup.
 
 ```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-agent.txt
+$env:OPSPILOT_MCP_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest tests.test_mcp -v
 $env:COMPOSE_PROJECT_NAME = 'opspilot-demo'
 $env:OPSPILOT_PORT = '18080'
 $env:OPSPILOT_DOCKER_TESTS = '1'
-python -m unittest discover -s tests -k IntegrationTests -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -k IntegrationTests -v
 python faults/check.py
 ```
 
-`python -m agent.loop` uses Gemini for an unhealthy demo when `GEMINI_API_KEY` and `GEMINI_MODEL` are configured. The scripted tests inject their adapter explicitly and need no Gemini credentials.
+`.\.venv\Scripts\python.exe -m agent.loop` uses Gemini for an unhealthy demo when `GEMINI_API_KEY` and `GEMINI_MODEL` are configured. The scripted tests inject their adapter explicitly and need no Gemini credentials.

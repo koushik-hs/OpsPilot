@@ -6,6 +6,7 @@ from agent.tools import TOOL_SPECS
 SERVICES = {"proxy", "api", "db", "cache"}
 STOPPED = {"exited", "dead", "created"}
 READ_TOOLS = frozenset(spec["name"] for spec in TOOL_SPECS)
+ACTION_TOOLS = frozenset(("restart_service", "rollback_config", "terminate_db_sessions"))
 
 AUTO, ASK, BLOCK = "auto", "ask", "block"
 

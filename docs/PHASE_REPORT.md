@@ -40,3 +40,32 @@ Results on Python 3.9.1: 37 offline tests passed, 14 Docker tests passed on the 
 Known limitations: Phase 0 still invokes the Docker boundary in process. MCP stdio is Phase 1. PostgreSQL observes the backend's idle state separately from signaling it, so a session can become active in that interval.
 
 Implementation commit: `6a27df039a5c0dbbd3e8ff1c4558f17fc754a7bf`.
+
+## Phase 1 — MCP server
+
+- Added the official MCP SDK 2.4.0 to `requirements-agent.txt`. The Python 3.11 stdio client fetches the tool catalog from the server and filters it through the local policy allowlist.
+- The server owns Docker execution, checks tool names and arguments again, verifies private approval metadata against the exact action, and rejects reused or expired confirmation. The MCP child receives only the demo settings it needs and a generated session key.
+- The first stdio test found that the SDK supplies request metadata as a dictionary. Corrected the handler and reran the full offline and stdio suite.
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple mcp==2.4.0
+$env:OPSPILOT_DOCKER_TESTS = '0'
+python -m unittest discover -s tests
+$env:OPSPILOT_MCP_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+$env:OPSPILOT_PORT = '18080'
+$env:COMPOSE_PROJECT_NAME = 'opspilot-demo'
+$env:OPSPILOT_DOCKER_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -k IntegrationTests -v
+python faults/run.py reset db_down
+python faults/run.py reset bad_proxy_config
+python faults/run.py reset db_connections_exhausted
+python faults/check.py
+```
+
+Results: 38 offline tests passed under Python 3.9, and 41 tests including real stdio passed under Python 3.11 (14 Docker cases skipped in that run). All 14 Docker tests then passed with the MCP transport, and cleanup restored HTTP 200. No Gemini API calls were made.
+
+Known limitations: the MCP approval replay cache is per stdio session. Durable incident state and approval use are Phase 2.
+
+Implementation commit to be recorded immediately after creation.

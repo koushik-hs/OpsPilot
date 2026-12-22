@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from urllib.error import URLError
 
 from agent import actions, loop, tools, verify
+from agent.mcp_client import McpTools
 from agent.model import ToolCall
 from agent.scripted_model import ScriptedAdapter, ScriptedTurn
 from tests import NoGeminiTestCase, OfflineTestCase, docker_integration
@@ -330,14 +331,18 @@ class DemoActionIntegrationTests(NoGeminiTestCase):
     def test_scripted_loop_rejects_rollback_without_executing_it(self):
         self.break_demo("bad_proxy_config")
         broken = tools._ACTIVE_CONFIG.read_bytes()
-        rollback = Mock(wraps=actions.rollback_config)
-        with patch.dict(loop.ACTIONS, {"rollback_config": rollback}):
+        forward = McpTools.call
+
+        def check_forward(client, name, args, **options):
+            self.assertNotEqual(name, "rollback_config", "Rejected rollback reached MCP")
+            return forward(client, name, args, **options)
+
+        with patch.object(McpTools, "call", check_forward):
             output, trace = self.run_script([
                 ScriptedTurn((ToolCall("inspect-proxy", "read_config", {}),)),
                 ScriptedTurn((ToolCall("rollback-proxy", "rollback_config", {}),)),
                 ScriptedTurn(text="Leave the incident for a human."),
             ], approval="n")
-        rollback.assert_not_called()
         entry, = (item for item in trace if item.get("tool") == "rollback_config")
         self.assertEqual(entry["decision"], "rejected")
         self.assertEqual(trace[-1], {"final_health_ok": False})

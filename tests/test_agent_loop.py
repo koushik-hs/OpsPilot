@@ -1,11 +1,11 @@
 import io
 import json
 import tempfile
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from agent import loop
+from agent import loop, policy
 from agent.model import ModelError, ToolCall, ToolReply
 from agent.scripted_model import ScriptedAdapter, ScriptedTurn
 from agent.tools import _result
@@ -24,11 +24,21 @@ class AgentLoopTests(OfflineTestCase):
     def setUp(self):
         super().setUp()
         self.health = self.start_patch(patch.object(loop.verify, "health_check"))
-        self.read = self.start_patch(patch.object(loop, "invoke_tool"))
+        self.read = Mock()
         self.approval = self.start_patch(patch("builtins.input", return_value="n"))
         self.gemini = self.start_patch(patch.object(loop, "GeminiAdapter", side_effect=AssertionError("Use a script")))
-        self.actions = {name: Mock(return_value=_result()) for name in loop.ACTIONS}
-        self.start_patch(patch.object(loop, "ACTIONS", self.actions))
+        self.actions = {name: Mock(return_value=_result()) for name in policy.ACTION_TOOLS}
+        self.client = Mock()
+        self.client.list_specs.return_value = []
+        self.client.call.side_effect = self.forward
+        self.connect = self.start_patch(patch.object(loop, "connect_tools", return_value=nullcontext(self.client)))
+
+    def forward(self, name, args, *, approved=False):
+        if name in policy.READ_TOOLS:
+            return self.read(name, args)
+        if name == "restart_service" and not approved:
+            return self.actions[name](**args, start_only=True)
+        return self.actions[name](**args)
 
     def run_loop(self, adapter, *health_checks, approve=None):
         self.health.side_effect = health_checks
@@ -135,6 +145,7 @@ class AgentLoopTests(OfflineTestCase):
         output, _ = self.run_loop(adapter, UNHEALTHY, UNHEALTHY)
 
         self.read.assert_not_called()
+        self.client.call.assert_not_called()
         self.approval.assert_not_called()
         for action in self.actions.values():
             action.assert_not_called()
@@ -195,6 +206,7 @@ class AgentLoopTests(OfflineTestCase):
         self.health.assert_called_once_with(retry=False)
         self.gemini.assert_not_called()
         adapter.start.assert_not_called()
+        self.connect.assert_not_called()
         self.read.assert_not_called()
         for action in self.actions.values():
             action.assert_not_called()
