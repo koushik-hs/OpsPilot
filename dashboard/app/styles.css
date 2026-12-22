@@ -48,6 +48,8 @@ button:disabled { color: #7a8598; cursor: default; }
 .workspace { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(12rem, 1fr); align-items: start; gap: 1rem; }
 .workspace > * { padding: 1rem; min-width: 0; }
 .section-title { display: flex; justify-content: space-between; align-items: center; min-height: 1.7rem; gap: 1rem; }
+.mode-toggle { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .85rem; }
+.mode-toggle input { accent-color: var(--accent); }
 .empty { color: var(--muted); font-size: .9rem; }
 .status, .decision {
   color: #b3c1d5; background: #202c3b; border-radius: .3rem; padding: .22rem .45rem; font-size: .75rem;

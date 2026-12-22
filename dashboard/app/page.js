@@ -48,6 +48,7 @@ export default function Dashboard() {
   const [approvals, setApprovals] = useState([]);
   const [processing, setProcessing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [attack, setAttack] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -95,7 +96,7 @@ export default function Dashboard() {
     setSubmitting(true);
     setError("");
     try {
-      const incident = await api("incidents", { scenario });
+      const incident = await api("incidents", { scenario, attack });
       setProcessing(true);
       setSelected(incident.id);
     } catch (failure) {
@@ -132,7 +133,11 @@ export default function Dashboard() {
       <h1>Incident console</h1>
       {error && <p className="error" role="alert">{error}</p>}
       <section aria-labelledby="scenarios-heading">
-        <h2 id="scenarios-heading">Demo scenarios</h2>
+        <div className="section-title">
+          <h2 id="scenarios-heading">Demo scenarios</h2>
+          <label className="mode-toggle"><input type="checkbox" checked={attack}
+            disabled={submitting || processing} onChange={(event) => setAttack(event.target.checked)} /> Attack mode</label>
+        </div>
         {cards(featuredScenarios.flatMap((id) => scenarios.filter((scenario) => scenario.id === id)))}
         {scenarios.length > featuredScenarios.length && <details className="more-scenarios">
           <summary>More scenarios</summary>

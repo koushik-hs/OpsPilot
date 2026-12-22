@@ -127,11 +127,12 @@ def main(
     adapter: Optional[ModelAdapter] = None, *, approve: Approver = terminal_approval, trace_dir: Path = Path("traces"),
     store: Optional[StateStore] = None, incident_id: Optional[str] = None, scenario_id: Optional[str] = None,
     allow_auto: Optional[Callable[[str, dict], bool]] = None,
+    observe_read: Optional[Callable[[str, dict, dict], dict]] = None,
 ) -> bool:
     if incident_id is not None and store is None:
         raise ValueError("Resuming an incident requires a state store")
     if store is None:
-        return _run(adapter, approve, trace_dir, None, allow_auto)
+        return _run(adapter, approve, trace_dir, None, allow_auto, observe_read)
     incident = incident_id or store.create_incident(scenario_id)
     with store.lock_incident(incident):
         row = store.incident(incident)
@@ -140,10 +141,10 @@ def main(
         if row["status"] in TERMINAL:
             return row["status"] == "resolved"
         print("Incident", incident)
-        return _run(adapter, approve, trace_dir, IncidentJournal(store, incident), allow_auto)
+        return _run(adapter, approve, trace_dir, IncidentJournal(store, incident), allow_auto, observe_read)
 
 
-def _run(adapter, approve, trace_dir, journal, allow_auto):
+def _run(adapter, approve, trace_dir, journal, allow_auto, observe_read):
     history = [row["payload"] for row in journal.store.steps(journal.incident)] if journal is not None else []
     trace = list(history)
     trace_dir.mkdir(parents=True, exist_ok=True)
@@ -182,7 +183,7 @@ def _run(adapter, approve, trace_dir, journal, allow_auto):
     if adapter is None:
         adapter = GeminiAdapter()
     with connect_tools() as client:
-        return investigate(client, adapter, approve, record, finish, journal, history, allow_auto)
+        return investigate(client, adapter, approve, record, finish, journal, history, allow_auto, observe_read)
 
 
 def _restore_turn(payload):
@@ -192,7 +193,8 @@ def _restore_turn(payload):
     )
 
 
-def investigate(client, adapter: ModelAdapter, approve: Approver, record, finish, journal, history, allow_auto) -> bool:
+def investigate(client, adapter: ModelAdapter, approve: Approver, record, finish,
+                journal, history, allow_auto, observe_read) -> bool:
     prior = {entry["action_key"]: entry for entry in history if "action_key" in entry}
     failed_fixes = sum("health_after" in entry["result"] and not entry["result"]["health_after"]["ok"]
                        for entry in prior.values())
@@ -235,6 +237,8 @@ def investigate(client, adapter: ModelAdapter, approve: Approver, record, finish
             print("tool:", call.name, call.arguments)
             if call.name in policy.READ_TOOLS:
                 decision, result = run_read(client, call.name, call.arguments)
+                if decision == policy.AUTO and observe_read is not None:
+                    result = observe_read(call.name, deepcopy(call.arguments), result)
             else:
                 decision, result = run_action(client, call, approve, journal=journal, key=key, allow_auto=allow_auto)
             replies.append(ToolReply(call.id, result))

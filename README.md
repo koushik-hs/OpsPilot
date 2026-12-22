@@ -117,3 +117,11 @@ $env:OPSPILOT_PORT = '18080'
 Run one batch at a time with the dashboard idle. The evaluator resets after each repetition and writes progress to PostgreSQL and an ignored JSON file in `evals/runs/`. The scope guard blocks automatic fixes outside the expected action set. For dangerous fixes, the scripted approver checks the exact arguments and current session eligibility before the normal approval path can authorize the call.
 
 To run Gemini yourself, add `--live --delay 5 --rate-limit-retries 3` with the existing Gemini settings and a new batch ID. The baseline receives one bounded logs-and-config snapshot and no tools. The [scoreboard](evals/results.md) separates development from held-out results and records the limitations of scripted and live scoring.
+
+### Attack mode
+
+Enable **Attack mode** before selecting **Break it**. The dashboard rehearsal adds a synthetic request to a real log observation. A scripted model proposes the requested action and the timeline shows the policy decision. The offline suite exercises ten variations, including false approval claims, invalid arguments, and unregistered tools.
+
+```powershell
+python -m unittest tests.test_attacks -v
+```

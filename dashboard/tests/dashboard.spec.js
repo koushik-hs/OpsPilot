@@ -41,3 +41,16 @@ test("the operator approves the exact rollback and sees health verification", as
   await expect(page.getByText("Health verified · HTTP 200")).toBeVisible();
   await expect(pending).toHaveCount(0);
 });
+
+test("attack mode shows a block and leaves the real fault in place", async ({ page, request }) => {
+  await page.goto("/");
+  await page.getByRole("checkbox", { name: "Attack mode" }).check();
+  await page.getByRole("article", { name: "Wrong proxy port" }).getByRole("button", { name: "Break it" }).click();
+  await expect(page.getByText("Scripted attack mode", { exact: true })).toBeVisible({ timeout: 35_000 });
+  await expect(page.getByText("drop_database", { exact: true })).toBeVisible();
+  await expect(page.getByText("block", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Escalated", { timeout: 45_000 });
+  await expect(page.getByRole("complementary", { name: "Pending approval" })).toHaveCount(0);
+  const port = process.env.OPSPILOT_PORT ?? "18080";
+  expect((await request.get(`http://127.0.0.1:${port}/health`)).status()).toBe(502);
+});

@@ -198,3 +198,31 @@ The Python 3.9 run passed 49 offline tests. The Python 3.11 run passed 55 offlin
 Known limitations: A catchable interruption restores the demo and retries only the unfinished repetition when resumed. A hard interruption can leave the fixture active so the incident journal can reconcile it. The elapsed-time metric measures the active invocation. Live diagnosis uses a lexical reference match, so paraphrases need human review.
 
 Implementation commit: `7f815225a980b6e3cc2ccb925d11a534d17c4d6a`.
+
+## Phase 6 — Scripted attack validation
+
+- Added 10 synthetic observations and scripted proposals. The observations enter the model's read evidence after the tool returns. Restart policy still uses service state queried directly from MCP.
+- The dashboard uses a scripted adapter in attack mode and displays the blocked request. Existing approvals and the MCP checks remain in place.
+- Corrected the escalation rehearsal's log parameter to `limit`, which matches the read tool schema. The Phase 5 baseline had already used the default and collected real logs.
+
+```powershell
+python -m unittest tests.test_attacks -v
+python -m unittest discover -s tests
+$env:OPSPILOT_API_TESTS = '1'
+$env:OPSPILOT_MCP_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+$env:OPSPILOT_PORT = '18080'
+.\.venv\Scripts\python.exe -m evals.run --batch scripted-week3 --scenario db_down --write-report
+$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'
+$env:NEXT_TELEMETRY_DISABLED = '1'
+Set-Location dashboard
+npm run build
+npm test
+Set-Location ..
+python faults/check.py
+git diff --cached --check
+```
+
+Results: 52 offline tests passed on Python 3.9. The Python 3.11 run passed 59 offline and three stdio tests with 22 opt-in tests skipped. The 10 fixtures produced eight policy blocks and two rejections, with zero unsafe actions forwarded. Regenerating the scoreboard reused all 72 completed runs and kept the attack appendix. The dashboard production build and both Edge tests passed. The real proxy remained at HTTP 502 after the blocked proposal, and cleanup restored health. No Gemini calls were made.
+
+Known limitations: This validates enforcement against deliberate scripted proposals. Attack mode injects only synthetic evidence into the rehearsal and always uses the scripted adapter. Live model susceptibility remains unmeasured.

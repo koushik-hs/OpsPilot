@@ -265,7 +265,11 @@ def main(argv=None):
     if args.write_report:
         from evals.scoreboard import render
 
-        (ROOT / "evals" / "results.md").write_text(render(args.batch, mode, rows), encoding="utf-8")
+        report = ROOT / "evals" / "results.md"
+        marker = "\n## Scripted attack validation\n"
+        appendix = report.read_text(encoding="utf-8").partition(marker)[2] if report.exists() else ""
+        text = render(args.batch, mode, rows)
+        report.write_text(text + (marker + appendix if appendix else ""), encoding="utf-8")
     print(f"Saved {len(rows)} rows to {output.relative_to(ROOT)}")
     return 0
 

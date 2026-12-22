@@ -39,7 +39,7 @@ def rehearsal_model(scenario):
     if any(fix["tool"] == "rollback_config" for fix in fixes):
         reads.append(ToolCall("config", "read_config", {}))
     if not fixes:
-        reads.append(ToolCall("evidence", "get_logs", {"service": "api", "lines": 20}))
+        reads.append(ToolCall("evidence", "get_logs", {"service": "api", "limit": 20}))
     turns = [ScriptedTurn(tuple(reads))]
     if fixes:
         turns.append(ScriptedTurn(tuple(

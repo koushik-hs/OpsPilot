@@ -63,10 +63,20 @@ class ApiTests(NoGeminiTestCase):
         with patch("agent.api.Thread") as thread:
             status, body = self.request("/incidents", method="POST", body={"scenario": "db_down"})
             self.assertEqual((status, body), (202, {"id": self.incident}))
-            self.assertEqual(thread.call_args.kwargs["args"], (self.incident, "db_down"))
+            self.assertEqual(thread.call_args.kwargs["args"], (self.incident, "db_down", False))
             self.store.create_incident.assert_called_once_with("db_down")
             status, _ = self.request("/incidents", method="POST", body={"scenario": "bad_proxy_config"})
             self.assertEqual(status, 409)
+
+    def test_attack_mode_accepts_only_a_boolean_flag(self):
+        self.store.create_incident.return_value = self.incident
+        with patch("agent.api.Thread") as thread:
+            status, _ = self.request("/incidents", method="POST", body={"scenario": "db_down", "attack": "true"})
+            self.assertEqual(status, 422)
+            thread.assert_not_called()
+            status, _ = self.request("/incidents", method="POST", body={"scenario": "db_down", "attack": True})
+            self.assertEqual(status, 202)
+            self.assertEqual(thread.call_args.kwargs["args"], (self.incident, "db_down", True))
 
     def test_accepts_only_a_pending_approval_for_the_selected_incident(self):
         path = f"/incidents/{self.incident}/approvals/{self.approval}"

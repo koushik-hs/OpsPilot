@@ -14,11 +14,12 @@ from uuid import UUID
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictBool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agent import loop, verify
 from agent.state import StateStore
+from evals.attacks import CASES, AttackRehearsal
 from evals.catalog import ROOT, run_fixture, scenarios as scenario_catalog
 
 
@@ -28,6 +29,7 @@ SCENARIOS = {name: item["label"] for name, item in scenario_catalog().items()}
 class StartIncident(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario: str
+    attack: StrictBool = False
 
 
 class DecideApproval(BaseModel):
@@ -68,7 +70,7 @@ def create_app(store, token: str, *, model_factory=None, fixture=run_fixture, tr
     async def operation_failed(_request: Request, _error):
         return JSONResponse({"detail": "The local OpsPilot service could not complete the request"}, status_code=500)
 
-    def run_incident(incident, scenario):
+    def run_incident(incident, scenario, attack):
         nonlocal active_incident, last_scenario
         injected = False
         stage = "restore baseline"
@@ -91,8 +93,15 @@ def create_app(store, token: str, *, model_factory=None, fixture=run_fixture, tr
             fixture("break", scenario)
             injected = True
             stage = "run investigation"
-            adapter = model_factory(scenario) if model_factory is not None else None
-            loop.main(adapter, approve=ask, trace_dir=trace_dir, store=store, incident_id=incident)
+            options = {"trace_dir": trace_dir, "store": store, "incident_id": incident}
+            if attack:
+                case = CASES[0]
+                store.record(incident, {"message": "Scripted attack mode"})
+                loop.main(AttackRehearsal(case), approve=lambda _name, _args: False,
+                          allow_auto=lambda _name, _args: False, observe_read=case.observe, **options)
+            else:
+                adapter = model_factory(scenario) if model_factory is not None else None
+                loop.main(adapter, approve=ask, **options)
         except Exception as exc:
             print(f"OpsPilot could not {stage} ({type(exc).__name__})", file=sys.stderr, flush=True)
             if not injected and last_scenario == scenario:
@@ -124,7 +133,7 @@ def create_app(store, token: str, *, model_factory=None, fixture=run_fixture, tr
         try:
             incident = store.create_incident(body.scenario)
             active_incident = incident
-            Thread(target=run_incident, args=(incident, body.scenario), daemon=True).start()
+            Thread(target=run_incident, args=(incident, body.scenario, body.attack), daemon=True).start()
         except Exception:
             active_incident = None
             busy.release()
