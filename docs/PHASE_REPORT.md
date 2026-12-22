@@ -39,4 +39,4 @@ Results on Python 3.9.1: 37 offline tests passed, 14 Docker tests passed on the 
 
 Known limitations: Phase 0 still invokes the Docker boundary in process. MCP stdio is Phase 1. PostgreSQL observes the backend's idle state separately from signaling it, so a session can become active in that interval.
 
-Implementation commit to be recorded immediately after creation.
+Implementation commit: `6a27df039a5c0dbbd3e8ff1c4558f17fc754a7bf`.
