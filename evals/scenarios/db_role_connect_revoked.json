@@ -1,0 +1,24 @@
+{
+  "id": "db_role_connect_revoked",
+  "label": "API role loses database access",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "db_role_connect_revoked"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "db_role_connect_revoked"
+  ],
+  "fixture": {
+    "kind": "db_role",
+    "value": "connect"
+  },
+  "root_cause": "The API role lost the CONNECT privilege on the catalog database.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

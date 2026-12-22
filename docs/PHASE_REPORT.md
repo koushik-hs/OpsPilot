@@ -133,3 +133,35 @@ The bundled Chromium download timed out, so the test used installed Edge. The br
 Known limitations: The dashboard API runs one rehearsal at a time in one local worker. In-flight investigations are not automatically relaunched when that API stops. The incident journal remains available, and a broken demo may need a fixture reset before another rehearsal.
 
 Implementation commit: `85f0101788c246d36e8964d5bc9b6a02118906e3`.
+
+## Phase 4 — Scenario catalog
+
+- Added 24 manifests with fixed fixture commands, reviewable root causes, acceptable actions, 16 development cases, and eight held-out cases. Eight cases expect escalation.
+- The fixtures only change the demo. They cover stopped services, proxy routing and health responses, API dependency settings, database role limits and privileges, and idle-in-transaction sessions. The dashboard lists every scenario, with the original three shown first.
+- The regression test probes health before and after each fixture and checks evidence from the MCP read tools for scenario IDs, expected causes, and private fixture or rollback paths. The live investigation prompt is shared and has no scenario metadata.
+
+```powershell
+$env:OPSPILOT_API_TESTS = '1'
+$env:OPSPILOT_MCP_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m unittest tests.test_api -v
+$env:OPSPILOT_PORT = '18080'
+$env:OPSPILOT_SCENARIO_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest tests.test_scenarios -v
+$env:OPSPILOT_DOCKER_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -k Demo -v
+$env:NEXT_TELEMETRY_DISABLED = '1'
+$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'
+Set-Location dashboard
+npm run build
+npm test
+Set-Location ..
+python faults/check.py
+git diff --check
+```
+
+Results: 45 offline and three stdio tests passed, with 22 opt-in tests skipped. All six API tests passed again after narrowing the test subprocess environments. Both catalog and Docker fixture tests passed in 315.736 seconds. Every one of the 24 fixtures broke and restored public health, and the evidence check found no scenario IDs, expected causes, or private paths. All 14 original Docker tests passed in 223.785 seconds. The production dashboard build passed. The Playwright test checked the expanded scenario list and the approved rollback in 42.1 seconds. No Gemini calls were made.
+
+The final health command returned HTTP 200 with PostgreSQL and Redis healthy.
+
+Known limitations: The fixture suite verifies cause-independent health changes and evidence visibility. Live model diagnosis and remediation remain unmeasured.

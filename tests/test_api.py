@@ -95,7 +95,7 @@ class ApiTests(NoGeminiTestCase):
     def test_fixture_starts_only_the_local_runner_with_a_scoped_environment(self):
         from agent.api import ROOT, run_fixture
 
-        with patch.dict(os.environ, {"ProgramFiles": "fake-system-path", "UNRELATED_SETTING": "private"}), \
+        with patch("agent.api.os.environ", {"ProgramFiles": "fake-system-path", "UNRELATED_SETTING": "private"}), \
                 patch("agent.api.subprocess.run") as run:
             with self.assertRaises(ValueError):
                 run_fixture("break", "../private")

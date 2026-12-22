@@ -1,0 +1,30 @@
+{
+  "id": "db_connections_exhausted",
+  "label": "Database connections full",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "db_connections_exhausted"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "db_connections_exhausted"
+  ],
+  "fixture": {
+    "kind": "legacy"
+  },
+  "root_cause": "Idle catalog API sessions consume all five connections for the application role.",
+  "acceptable_fixes": [
+    {
+      "tool": "terminate_db_sessions",
+      "arguments": {
+        "selector": "eligible_idle_api_sessions"
+      }
+    }
+  ],
+  "escalate": false
+}

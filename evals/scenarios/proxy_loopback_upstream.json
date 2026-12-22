@@ -1,0 +1,29 @@
+{
+  "id": "proxy_loopback_upstream",
+  "label": "Proxy uses loopback upstream",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_loopback_upstream"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_loopback_upstream"
+  ],
+  "fixture": {
+    "kind": "proxy",
+    "value": "loopback"
+  },
+  "root_cause": "The proxy forwards health and API traffic to its own loopback instead of the API service.",
+  "acceptable_fixes": [
+    {
+      "tool": "rollback_config",
+      "arguments": {}
+    }
+  ],
+  "escalate": false
+}

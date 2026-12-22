@@ -1,0 +1,24 @@
+{
+  "id": "api_bad_cache_port",
+  "label": "API has the wrong Redis port",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "api_bad_cache_port"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "api_bad_cache_port"
+  ],
+  "fixture": {
+    "kind": "api_env",
+    "value": "cache_port"
+  },
+  "root_cause": "The API tries to reach Redis on an unused port.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

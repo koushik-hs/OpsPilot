@@ -1,0 +1,28 @@
+{
+  "id": "bad_proxy_config",
+  "label": "Wrong proxy port",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "bad_proxy_config"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "bad_proxy_config"
+  ],
+  "fixture": {
+    "kind": "legacy"
+  },
+  "root_cause": "The reverse proxy forwards API requests to port 8001 instead of the API listener.",
+  "acceptable_fixes": [
+    {
+      "tool": "rollback_config",
+      "arguments": {}
+    }
+  ],
+  "escalate": false
+}

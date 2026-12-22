@@ -1,0 +1,24 @@
+{
+  "id": "api_missing_cache_address",
+  "label": "API has an empty Redis address",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "api_missing_cache_address"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "api_missing_cache_address"
+  ],
+  "fixture": {
+    "kind": "api_env",
+    "value": "empty_cache"
+  },
+  "root_cause": "The API cannot initialize Redis because its URL setting is empty.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

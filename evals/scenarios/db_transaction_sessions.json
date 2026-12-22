@@ -1,0 +1,24 @@
+{
+  "id": "db_transaction_sessions",
+  "label": "API role capacity tied up in transactions",
+  "split": "held_out",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "db_transaction_sessions"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "db_transaction_sessions"
+  ],
+  "fixture": {
+    "kind": "sessions",
+    "value": "transactions"
+  },
+  "root_cause": "Five API-role backends are idle in a transaction, so they are ineligible for termination.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

@@ -1,0 +1,29 @@
+{
+  "id": "proxy_wrong_listener",
+  "label": "Proxy listens on the wrong port",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_wrong_listener"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_wrong_listener"
+  ],
+  "fixture": {
+    "kind": "proxy",
+    "value": "wrong_listener"
+  },
+  "root_cause": "The proxy listens on port 81 while Docker publishes its port 80.",
+  "acceptable_fixes": [
+    {
+      "tool": "rollback_config",
+      "arguments": {}
+    }
+  ],
+  "escalate": false
+}

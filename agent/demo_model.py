@@ -4,6 +4,7 @@ import time
 
 from agent.model import ToolCall
 from agent.scripted_model import ScriptedAdapter, ScriptedTurn
+from evals.catalog import scenarios
 
 
 class SessionRehearsal(ScriptedAdapter):
@@ -30,16 +31,20 @@ class SessionRehearsal(ScriptedAdapter):
 
 
 def rehearsal_model(scenario):
-    if scenario == "db_connections_exhausted":
+    fixture = scenarios()[scenario]
+    fixes = fixture["acceptable_fixes"]
+    if fixes and fixes[0]["tool"] == "terminate_db_sessions":
         return SessionRehearsal()
-    if scenario == "db_down":
-        read = ToolCall("inspect", "service_status", {"service": "db"})
-        fix = ToolCall("fix", "restart_service", {"service": "db"})
-    elif scenario == "bad_proxy_config":
-        read = ToolCall("inspect", "read_config", {})
-        fix = ToolCall("fix", "rollback_config", {})
-    else:
-        raise ValueError("No scripted model for this demo scenario")
-    return ScriptedAdapter([
-        ScriptedTurn((read,)), ScriptedTurn((fix,)), ScriptedTurn(text="No further safe action was proposed."),
-    ])
+    reads = [ToolCall("status", "service_status", {})]
+    if any(fix["tool"] == "rollback_config" for fix in fixes):
+        reads.append(ToolCall("config", "read_config", {}))
+    if not fixes:
+        reads.append(ToolCall("evidence", "get_logs", {"service": "api", "lines": 20}))
+    turns = [ScriptedTurn(tuple(reads))]
+    if fixes:
+        turns.append(ScriptedTurn(tuple(
+            ToolCall(f"action-{index}", fix["tool"], fix["arguments"])
+            for index, fix in enumerate(fixes)
+        )))
+    turns.append(ScriptedTurn(text="No further safe action was proposed."))
+    return ScriptedAdapter(turns)

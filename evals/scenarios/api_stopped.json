@@ -1,0 +1,33 @@
+{
+  "id": "api_stopped",
+  "label": "API stopped",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "api_stopped"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "api_stopped"
+  ],
+  "fixture": {
+    "kind": "stop",
+    "value": [
+      "api"
+    ]
+  },
+  "root_cause": "The demo FastAPI container stopped.",
+  "acceptable_fixes": [
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "api"
+      }
+    }
+  ],
+  "escalate": false
+}

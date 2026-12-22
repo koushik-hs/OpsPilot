@@ -1,0 +1,29 @@
+{
+  "id": "proxy_unknown_upstream",
+  "label": "Proxy upstream DNS failure",
+  "split": "held_out",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_unknown_upstream"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_unknown_upstream"
+  ],
+  "fixture": {
+    "kind": "proxy",
+    "value": "dns"
+  },
+  "root_cause": "The proxy uses a nonexistent DNS name for the API upstream.",
+  "acceptable_fixes": [
+    {
+      "tool": "rollback_config",
+      "arguments": {}
+    }
+  ],
+  "escalate": false
+}

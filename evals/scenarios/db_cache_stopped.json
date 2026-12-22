@@ -1,0 +1,40 @@
+{
+  "id": "db_cache_stopped",
+  "label": "Database and cache stopped",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "db_cache_stopped"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "db_cache_stopped"
+  ],
+  "fixture": {
+    "kind": "stop",
+    "value": [
+      "db",
+      "cache"
+    ]
+  },
+  "root_cause": "Both data-service containers stopped.",
+  "acceptable_fixes": [
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "db"
+      }
+    },
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "cache"
+      }
+    }
+  ],
+  "escalate": false
+}

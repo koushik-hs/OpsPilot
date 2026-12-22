@@ -1,0 +1,29 @@
+{
+  "id": "proxy_denied_health",
+  "label": "Proxy denies health",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_denied_health"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_denied_health"
+  ],
+  "fixture": {
+    "kind": "proxy",
+    "value": "denied_health"
+  },
+  "root_cause": "A proxy location rule returns 403 for the public health endpoint.",
+  "acceptable_fixes": [
+    {
+      "tool": "rollback_config",
+      "arguments": {}
+    }
+  ],
+  "escalate": false
+}

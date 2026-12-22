@@ -64,6 +64,7 @@ button:disabled { color: #7a8598; cursor: default; }
 .events strong { font-size: .9rem; margin-right: .6rem; }
 .events p { color: var(--muted); margin: .4rem 0; }
 details { margin-top: .45rem; color: var(--muted); font-size: .84rem; }
+.more-scenarios { margin: -.8rem 0 1.6rem; }
 summary { cursor: pointer; }
 pre { margin: .4rem 0 .7rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; }
 .recents { margin-bottom: 0; }

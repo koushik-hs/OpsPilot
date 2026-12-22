@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 const terminal = ["resolved", "escalated"];
+const featuredScenarios = ["db_down", "bad_proxy_config", "db_connections_exhausted"];
 const statusNames = {
   received: "Received", investigating: "Investigating", awaiting_approval: "Awaiting approval",
   executing: "Executing", verifying: "Verifying", resolved: "Resolved", escalated: "Escalated",
@@ -118,6 +119,11 @@ export default function Dashboard() {
   }
 
   const labelFor = (id) => scenarios.find((scenario) => scenario.id === id)?.label ?? "Agent investigation";
+  const cards = (cases) => <div className="scenarios">
+    {cases.map(({ id, label }) => <article key={id} aria-label={label}>
+      <h3>{label}</h3><button disabled={submitting || processing} onClick={() => start(id)}>Break it</button>
+    </article>)}
+  </div>;
 
   return <>
     <header className="topbar"><div className="brand"><span aria-hidden="true">⌁</span> OpsPilot</div>
@@ -127,11 +133,11 @@ export default function Dashboard() {
       {error && <p className="error" role="alert">{error}</p>}
       <section aria-labelledby="scenarios-heading">
         <h2 id="scenarios-heading">Demo scenarios</h2>
-        <div className="scenarios">
-          {scenarios.map(({ id, label }) => <article key={id} aria-label={label}>
-            <h3>{label}</h3><button disabled={submitting || processing} onClick={() => start(id)}>Break it</button>
-          </article>)}
-        </div>
+        {cards(featuredScenarios.flatMap((id) => scenarios.filter((scenario) => scenario.id === id)))}
+        {scenarios.length > featuredScenarios.length && <details className="more-scenarios">
+          <summary>More scenarios</summary>
+          {cards(scenarios.filter((scenario) => !featuredScenarios.includes(scenario.id)))}
+        </details>}
       </section>
       <div className="workspace">
         <section className="timeline" aria-labelledby="timeline-heading">

@@ -85,6 +85,15 @@ npm run dev
 
 Open <http://127.0.0.1:3000>, select **Break it**, and watch the timeline. An approval shows the exact tool and arguments. Each new rehearsal resets the previous one from that API process. If you stop the API while the demo is broken, reset the previous scenario before restarting it.
 
+The full catalog is under **More scenarios**. The [review sheet](evals/REVIEW_ME.md) lists all 24 cases and their expected outcomes. Eight cases are held out. The scripted rehearsal uses the catalog to choose deterministic calls. The live adapter receives the shared investigation prompt and evidence.
+
+To check all fixtures against Docker and inspect their tool evidence for answer leakage, run from the repository root with the dashboard idle.
+
+```powershell
+$env:OPSPILOT_SCENARIO_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest tests.test_scenarios -v
+```
+
 With the demo and state database running, stop any dashboard test servers and run the scripted browser test from `dashboard/`. Change `OPSPILOT_PORT` if your demo uses a different port. The browser test uses separate loopback ports and an ephemeral test token.
 
 ```powershell
@@ -92,4 +101,5 @@ npm exec -- playwright install chromium
 npm run build
 npm test
 ```
+
 To use an installed Edge browser, set `$env:OPSPILOT_BROWSER_CHANNEL = 'msedge'` and skip installing Playwright Chromium.

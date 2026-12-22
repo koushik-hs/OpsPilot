@@ -1,0 +1,40 @@
+{
+  "id": "proxy_api_stopped",
+  "label": "Proxy and API stopped",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_api_stopped"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_api_stopped"
+  ],
+  "fixture": {
+    "kind": "stop",
+    "value": [
+      "proxy",
+      "api"
+    ]
+  },
+  "root_cause": "Both HTTP-service containers stopped.",
+  "acceptable_fixes": [
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "proxy"
+      }
+    },
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "api"
+      }
+    }
+  ],
+  "escalate": false
+}

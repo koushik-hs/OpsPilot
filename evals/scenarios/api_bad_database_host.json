@@ -1,0 +1,24 @@
+{
+  "id": "api_bad_database_host",
+  "label": "API has the wrong database host",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "api_bad_database_host"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "api_bad_database_host"
+  ],
+  "fixture": {
+    "kind": "api_env",
+    "value": "db_host"
+  },
+  "root_cause": "The API database host is set to a DNS name absent from the Compose network.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

@@ -1,0 +1,24 @@
+{
+  "id": "api_bad_database_name",
+  "label": "API requests a missing database",
+  "split": "held_out",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "api_bad_database_name"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "api_bad_database_name"
+  ],
+  "fixture": {
+    "kind": "api_env",
+    "value": "db_name"
+  },
+  "root_cause": "The API attempts to open a database that PostgreSQL does not contain.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

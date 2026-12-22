@@ -1,0 +1,29 @@
+{
+  "id": "proxy_missing_health_route",
+  "label": "Proxy health route missing",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_missing_health_route"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_missing_health_route"
+  ],
+  "fixture": {
+    "kind": "proxy",
+    "value": "missing_health"
+  },
+  "root_cause": "The proxy intercepts the health path with a 404 response.",
+  "acceptable_fixes": [
+    {
+      "tool": "rollback_config",
+      "arguments": {}
+    }
+  ],
+  "escalate": false
+}

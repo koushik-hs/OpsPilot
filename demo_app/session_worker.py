@@ -14,7 +14,7 @@ CONTROL_ADDRESS = "\0catalog-session-worker"
 SESSION_COUNT = 5
 
 
-def hold():
+def hold(*, in_transaction=False):
     # An abstract Unix socket has a single owner and disappears when the process exits.
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as control, ExitStack() as cleanup:
         try:
@@ -38,6 +38,8 @@ def hold():
                         raise
                     time.sleep(0.1)
             cleanup.callback(session.close)
+            if in_transaction:
+                session.execute("BEGIN")
             sessions[session.fileno()] = session
 
         while sessions:
@@ -84,6 +86,8 @@ def query(command):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("hold", "status", "stop"))
+    parser.add_argument("action", choices=("hold", "hold-transactions", "status", "stop"))
     action = parser.parse_args().action
-    raise SystemExit(hold() if action == "hold" else query(action))
+    if action in ("hold", "hold-transactions"):
+        raise SystemExit(hold(in_transaction=action == "hold-transactions"))
+    raise SystemExit(query(action))

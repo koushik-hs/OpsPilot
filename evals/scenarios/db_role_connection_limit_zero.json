@@ -1,0 +1,24 @@
+{
+  "id": "db_role_connection_limit_zero",
+  "label": "API role has no connection slots",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "db_role_connection_limit_zero"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "db_role_connection_limit_zero"
+  ],
+  "fixture": {
+    "kind": "db_role",
+    "value": "limit"
+  },
+  "root_cause": "The application role connection limit is zero even with no sessions open.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

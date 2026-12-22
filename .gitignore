@@ -7,6 +7,7 @@ venv/
 *.env
 *.env.*
 /demo_app/nginx/runtime/
+/demo_app/.fixture-runtime.yaml
 /traces/
 /dashboard/.next/
 /dashboard/node_modules/

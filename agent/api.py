@@ -20,14 +20,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agent import loop, verify
 from agent.state import StateStore
+from evals.catalog import scenarios as scenario_catalog
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENARIOS = {
-    "db_down": "Database stopped",
-    "bad_proxy_config": "Wrong proxy port",
-    "db_connections_exhausted": "Database connections full",
-}
+SCENARIOS = {name: item["label"] for name, item in scenario_catalog().items()}
 
 
 class StartIncident(BaseModel):
@@ -45,7 +42,8 @@ def run_fixture(operation, scenario):
     if operation not in ("break", "reset") or scenario not in SCENARIOS:
         raise ValueError("Unsupported demo fixture")
     env = {name: os.environ[name] for name in (
-        "PATH", "SystemRoot", "ProgramFiles", "USERPROFILE", "HOME", "TEMP", "TMP", "OPSPILOT_PORT",
+        "PATH", "SystemRoot", "SystemDrive", "ProgramFiles", "ProgramData", "USERPROFILE", "HOME", "TEMP", "TMP",
+        "OPSPILOT_PORT",
     ) if name in os.environ}
     env["COMPOSE_PROJECT_NAME"] = "opspilot-demo"
     env["COMPOSE_DISABLE_ENV_FILE"] = "1"

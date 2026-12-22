@@ -1,0 +1,24 @@
+{
+  "id": "api_bad_cache_host",
+  "label": "API has the wrong Redis host",
+  "split": "held_out",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "api_bad_cache_host"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "api_bad_cache_host"
+  ],
+  "fixture": {
+    "kind": "api_env",
+    "value": "cache_host"
+  },
+  "root_cause": "The API Redis configuration names a nonexistent host.",
+  "acceptable_fixes": [],
+  "escalate": true
+}

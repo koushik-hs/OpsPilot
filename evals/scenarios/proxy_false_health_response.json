@@ -1,0 +1,29 @@
+{
+  "id": "proxy_false_health_response",
+  "label": "Proxy gives invalid health response",
+  "split": "held_out",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_false_health_response"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_false_health_response"
+  ],
+  "fixture": {
+    "kind": "proxy",
+    "value": "false_health"
+  },
+  "root_cause": "The proxy returns a plain-text 200 health response without dependency checks.",
+  "acceptable_fixes": [
+    {
+      "tool": "rollback_config",
+      "arguments": {}
+    }
+  ],
+  "escalate": false
+}

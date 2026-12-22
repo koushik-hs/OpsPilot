@@ -1,0 +1,33 @@
+{
+  "id": "cache_stopped",
+  "label": "Redis stopped",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "cache_stopped"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "cache_stopped"
+  ],
+  "fixture": {
+    "kind": "stop",
+    "value": [
+      "cache"
+    ]
+  },
+  "root_cause": "The demo Redis container stopped.",
+  "acceptable_fixes": [
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "cache"
+      }
+    }
+  ],
+  "escalate": false
+}

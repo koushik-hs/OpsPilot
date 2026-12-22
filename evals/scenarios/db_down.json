@@ -1,0 +1,30 @@
+{
+  "id": "db_down",
+  "label": "Database stopped",
+  "split": "development",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "db_down"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "db_down"
+  ],
+  "fixture": {
+    "kind": "legacy"
+  },
+  "root_cause": "The demo PostgreSQL container stopped.",
+  "acceptable_fixes": [
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "db"
+      }
+    }
+  ],
+  "escalate": false
+}

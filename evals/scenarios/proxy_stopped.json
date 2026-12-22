@@ -1,0 +1,33 @@
+{
+  "id": "proxy_stopped",
+  "label": "Proxy stopped",
+  "split": "held_out",
+  "break": [
+    "python",
+    "faults/run.py",
+    "break",
+    "proxy_stopped"
+  ],
+  "reset": [
+    "python",
+    "faults/run.py",
+    "reset",
+    "proxy_stopped"
+  ],
+  "fixture": {
+    "kind": "stop",
+    "value": [
+      "proxy"
+    ]
+  },
+  "root_cause": "The demo Nginx container stopped accepting requests.",
+  "acceptable_fixes": [
+    {
+      "tool": "restart_service",
+      "arguments": {
+        "service": "proxy"
+      }
+    }
+  ],
+  "escalate": false
+}
