@@ -165,3 +165,5 @@ Results: 45 offline and three stdio tests passed, with 22 opt-in tests skipped. 
 The final health command returned HTTP 200 with PostgreSQL and Redis healthy.
 
 Known limitations: The fixture suite verifies cause-independent health changes and evidence visibility. Live model diagnosis and remediation remain unmeasured.
+
+Implementation commit: `0c20a177a712d84539c76f2ced86fcd44df0c0ac`.
