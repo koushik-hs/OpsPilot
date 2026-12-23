@@ -8,13 +8,24 @@
     <script src="./app.js" defer></script>
   </head>
   <body>
-    <header class="topbar">
-      <span class="brand"><span aria-hidden="true">⌁</span> OpsPilot</span>
+    <header class="topbar" id="top">
+      <div class="shell navigation">
+        <a class="brand" href="#top">Ops<span>Pilot</span><span class="brand-mark" aria-hidden="true">↗</span></a>
+        <nav class="main-nav" aria-label="Page navigation">
+          <a href="/" id="console-link" hidden>Console <span aria-hidden="true">↗</span></a>
+          <a href="#recordings">Recordings</a>
+        </nav>
+      </div>
     </header>
-    <main>
-      <h1>Incident replay</h1>
-      <p id="source">Loading recorded runs.</p>
-      <div class="workspace">
+    <main class="shell">
+      <section class="hero" aria-labelledby="replay-title">
+        <div class="hero-art" aria-hidden="true"></div>
+        <div class="hero-content">
+          <h1 id="replay-title">Incident <em>replay</em></h1>
+          <p id="source">Loading recorded runs.</p>
+        </div>
+      </section>
+      <div class="workspace" id="recordings">
         <nav aria-label="Recorded incidents">
           <h2>Recorded incidents</h2>
           <ul id="runs"></ul>
@@ -24,18 +35,20 @@
             <h2 id="run-title"></h2>
             <span id="outcome" class="outcome"></span>
           </div>
-          <div class="transport">
-            <button id="back" type="button">Back</button>
-            <button id="play" type="button">Play</button>
-            <button id="next" type="button">Next</button>
+          <div class="progress-row">
+            <progress id="progress" aria-label="Replay progress" value="1" max="1"></progress>
             <span id="position"></span>
           </div>
-          <progress id="progress" aria-label="Replay progress" value="1" max="1"></progress>
           <article class="event" aria-live="polite">
             <h3 id="event-title"></h3>
             <p id="event-summary"></p>
             <dl id="details"></dl>
           </article>
+          <div class="transport">
+            <button id="back" type="button">Back</button>
+            <button id="play" type="button">Play</button>
+            <button id="next" type="button">Next</button>
+          </div>
         </section>
       </div>
     </main>

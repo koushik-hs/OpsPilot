@@ -3,7 +3,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const source = path.resolve(__dirname, "..", "..", "replay");
-const assets = new Set(["index.html", "styles.css", "app.js", "runs.json"]);
+const assets = new Set(["index.html", "styles.css", "app.js", "runs.json", "obsidian.webp"]);
 
 async function checkReplay() {
   const browser = await chromium.launch({ channel: process.env.OPSPILOT_BROWSER_CHANNEL, headless: true });

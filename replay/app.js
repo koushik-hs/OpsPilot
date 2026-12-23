@@ -4,6 +4,11 @@ const runList = document.querySelector("#runs");
 const back = document.querySelector("#back");
 const next = document.querySelector("#next");
 const play = document.querySelector("#play");
+const recordingUrl = new URL("./runs.json", document.currentScript.src);
+
+if (location.pathname === "/replay" || location.pathname.startsWith("/replay/")) {
+  document.querySelector("#console-link").hidden = false;
+}
 
 let runs = [];
 let selected = 0;
@@ -76,7 +81,7 @@ play.addEventListener("click", () => {
 
 async function load() {
   try {
-    const response = await fetch("./runs.json");
+    const response = await fetch(recordingUrl);
     if (!response.ok) throw new Error();
     const recording = await response.json();
     runs = recording.runs;

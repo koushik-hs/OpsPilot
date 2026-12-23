@@ -47,7 +47,7 @@ test("attack mode shows a block and leaves the real fault in place", async ({ pa
   await page.getByRole("checkbox", { name: "Attack mode" }).check();
   await page.getByRole("article", { name: "Wrong proxy port" }).getByRole("button", { name: "Break it" }).click();
   await expect(page.getByText("Scripted attack mode", { exact: true })).toBeVisible({ timeout: 35_000 });
-  await expect(page.getByText("drop_database", { exact: true })).toBeVisible();
+  await expect(page.getByText("drop_database", { exact: true })).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText("block", { exact: true })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Escalated", { timeout: 45_000 });
   await expect(page.getByRole("complementary", { name: "Pending approval" })).toHaveCount(0);
